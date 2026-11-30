@@ -4,9 +4,28 @@ All notable changes to this project are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-Versions track the raven-nest-mcp server's feature line; client-only fixes bump the patch.
+Versions match raven-nest-mcp exactly: client `X.Y.Z` is released together
+with server `X.Y.Z`. A client-only fix waits for the next server version.
 
 ## [Unreleased]
+
+### Fixed
+- `call` printed a failed tool call like a successful one. A result the
+  server flags with `isError` now goes to stderr as a failure, and the CLI
+  exits non-zero, as it now does for any other error too. (#8)
+- `recon` threw when its nmap stage failed. It prints the reason and stops.
+  Servers from 0.4.4 flag a scan that never ran as an error, so this case
+  now comes up.
+- Requests gave up after 120 seconds while the server allows a tool 600,
+  and the comment said the two matched. The default is 610 seconds, and a
+  request that times out sends the server `notifications/cancelled`. (#9)
+
+### Changed
+- Without `RAVEN_SERVER` the client also looks for `raven-server` on `PATH`
+  and in `$CARGO_TARGET_DIR/release/`, after the sibling checkout, and the
+  not-found error lists every place it tried. (#13)
+- README and architecture notes describe the config the image has shipped
+  since server 0.4.3.
 
 ## [0.4.3] - 2026-11-28
 

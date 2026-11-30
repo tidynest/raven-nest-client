@@ -25,12 +25,16 @@ bun install
 ```
 
 **Where the client finds the server:**
-By default it looks for a release build in a sibling `raven-nest-mcp` checkout,
-at `../raven-nest-mcp/target/release/raven-server`. The path is resolved
-relative to the client, not to your working directory.
+Unless `RAVEN_SERVER` is set, it tries these in order and takes the first
+that exists:
+1. a release build in a sibling `raven-nest-mcp` checkout,
+   `../raven-nest-mcp/target/release/raven-server`, resolved relative to the
+   client and not to your working directory,
+2. `raven-server` on your `PATH`, for an installed release,
+3. `$CARGO_TARGET_DIR/release/raven-server`, when `CARGO_TARGET_DIR` is set.
 
-If your Rust builds go somewhere else, for example through `CARGO_TARGET_DIR`,
-that file ***will not be there***. Set `RAVEN_SERVER` to the real path.
+If none of them is there, the error lists where it looked. Set
+`RAVEN_SERVER` to the real path for any other layout.
 
 **Which config the server gets:**
 For a local binary the client guesses the server project's config,
@@ -63,9 +67,10 @@ RAVEN_SERVER="docker run --rm -i ghcr.io/tidynest/raven-nest-mcp:latest"
 With the Docker command the client ***never passes `RAVEN_CONFIG`***, because
 a host path means nothing inside the container.
 
-The image carries no config file in a place the server looks, so the server
-starts on its built-in defaults, with the engagement scope off. To use your
-own config, mount it into the container and name it there. The server's
+Images after server 0.4.2 ship a config at `/etc/raven-nest/config.toml`,
+which the server loads by itself, with `output_dir` set to
+`/var/lib/raven-nest/data`. To use your own config, mount it over that file
+or name another path inside the container. The server's
 [INSTALL.md](https://github.com/tidynest/raven-nest-mcp/blob/main/docs/INSTALL.md#container-image)
 shows how.
 
@@ -162,7 +167,7 @@ Tab completion is available for tool names (after `call` or `describe`) and comm
 **Discovery tracking (3):** get_target_info, list_targets, diff_scans
 
 Reports are multi-format: `generate_report` defaults to Markdown; pass `format=json|sarif|html` (e.g. `report format=sarif`) for the other formats.
-Files are written under the server's `output_dir` (default `/tmp/raven-nest`), or `{output_dir}/engagements/{name}/` when an engagement is active. The server prints the saved path in its response.
+Files are written under the server's `output_dir` (default `/tmp/raven-nest` for a local binary, `/var/lib/raven-nest/data` in the image), or `{output_dir}/engagements/{name}/` when an engagement is active. The server prints the saved path in its response.
 
 **Scope enforcement:** when the server has an engagement `[scope]` allowlist enabled, every tool - including `http_request` - rejects out-of-scope hosts with an authorization error (MCP `-32600`). The client surfaces the message verbatim and does not retry; treat it as a hard boundary.
 

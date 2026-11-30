@@ -158,8 +158,10 @@ async function runDescribe(client: McpClient, toolName: string): Promise<void> {
 }
 
 /** Coerce args to their schema types, invoke the tool, then print each content
- *  block and the elapsed time. Shared by the CLI and REPL call paths. */
-async function runCall(client: McpClient, toolName: string, argTokens: string[]): Promise<void> {
+ *  block and the elapsed time. Shared by the CLI and REPL call paths. A result
+ *  the server flagged with isError is printed to stderr as a failure, and the
+ *  function returns false so the CLI can exit non-zero. */
+export async function runCall(client: McpClient, toolName: string, argTokens: string[]): Promise<boolean> {
     const { tools } = await client.listTools();
     const def       = tools.find(t => t.name === toolName);
     const raw       = parseArgs(argTokens);
@@ -169,8 +171,15 @@ async function runCall(client: McpClient, toolName: string, argTokens: string[])
     const result    = await client.callTool(toolName, args);
     const elapsed   = ((performance.now() - t0) / 1000).toFixed(1);
 
+    if (result.isError) {
+        console.error(`${c.err}${toolName} failed:${c.reset}`);
+        for (const block of result.content) console.error(block.text);
+        console.error(`${c.dim}(failed after ${elapsed}s)${c.reset}`);
+        return false;
+    }
     for (const block of result.content) console.log(block.text);
     console.log(`${c.dim}(completed in ${elapsed}s)${c.reset}`);
+    return true;
 }
 
 /** Main entry point. Handles CLI flags (--version, --help), dispatches
@@ -233,7 +242,7 @@ async function main() {
                 await runList(client);
                 break;
             case "call":
-                await runCall(client, toolName!, process.argv.slice(4));
+                if (!(await runCall(client, toolName!, process.argv.slice(4)))) process.exitCode = 1;
                 break;
             case "describe":
                 await runDescribe(client, toolName!);
@@ -241,6 +250,7 @@ async function main() {
         }
     } catch (err) {
         console.error(`${c.err}Error:${c.reset}`, (err as Error).message);
+        process.exitCode = 1;
     } finally {
         // Always disconnect to kill the server process cleanly
         await client.disconnect();

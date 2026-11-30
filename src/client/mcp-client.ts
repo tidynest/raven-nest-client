@@ -36,7 +36,7 @@ export class McpClient {
 
     /** Creates a new MCP client targeting the given server binary.
      *  Optionally accepts a progress callback for long-running tool updates.
-     *  Optional timeout (ms) overrides the default 120s per-request deadline. */
+     *  Optional timeout (ms) overrides the default per-request deadline (DEFAULT_TIMEOUT_MS). */
     constructor(binPath: string, onProgress?: (message: string) => void, timeout?: number) {
         this.transport      = new StdioTransport(binPath, timeout);
         this.onProgress     = onProgress;

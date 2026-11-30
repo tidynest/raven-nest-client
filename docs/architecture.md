@@ -57,7 +57,8 @@ McpClient.callTool("run_nmap", {target:"127.0.0.1"})
 StdioTransport.request()
   1. Assigns id=N, builds JsonRpcRequest
   2. Writes JSON + newline to proc.stdin
-  3. Creates Promise + setTimeout(120s)
+  3. Creates Promise + setTimeout(DEFAULT_TIMEOUT_MS, 610s); on expiry sends
+     notifications/cancelled for that id and rejects
   4. Stores {resolve, reject, timer} in pending Map
      |
      v (async)
@@ -129,7 +130,7 @@ and lets the server run its own lookup.
 An explicit `RAVEN_CONFIG` in the client's environment is passed on unchecked.
 A wrong path there is the user's to fix, and the server says so.
 
-If `RAVEN_SERVER` is a launch command instead (e.g. `docker run --rm -i ghcr.io/tidynest/raven-nest-mcp:latest`), the transport splits it into argv and spawns it directly; `SERVER_CONFIG` stays undefined. The image carries no config file in a place the server looks, so the server starts on its built-in defaults unless a config is mounted into the container. Override either via env for non-standard layouts.
+If `RAVEN_SERVER` is a launch command instead (e.g. `docker run --rm -i ghcr.io/tidynest/raven-nest-mcp:latest`), the transport splits it into argv and spawns it directly; `SERVER_CONFIG` stays undefined. Images after server 0.4.2 load `/etc/raven-nest/config.toml`, which the image ships, unless another config is mounted. Override either via env for non-standard layouts.
 
 ## Type system
 
@@ -151,7 +152,7 @@ Design choices:
 
 | Feature | Mechanism |
 |---------|-----------|
-| Request timeouts | `setTimeout` per request, 120s default, cleared on response or stop |
+| Request timeouts | `setTimeout` per request, 610s default (the server's 600s tool timeout plus a margin), reset by progress notifications, cleared on response or stop; on expiry the server is sent `notifications/cancelled` |
 | Progress-based timeout reset | `resetPendingTimers()` restarts all pending timers when progress notifications arrive |
 | Server stderr | `stderr: "inherit"` - server diagnostics pass straight to the client's terminal; the kernel drains the pipe so a chatty tool can't block |
 | Notification dispatch | Callback registered via `onNotification()`, dispatched with optional chaining |

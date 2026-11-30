@@ -62,7 +62,15 @@ export async function handleReconCommand(
     // Stage 1 - discover ports. scan_type "service" so we get service names
     // for the filter below.
     console.log(`${c.label}[recon]${c.reset} nmap ${target} (service scan)…`);
-    const nmapText = await helpers.callText("run_nmap", { target, scan_type: "service" });
+    // A failed scan throws (callText checks isError). Report it and stop:
+    // there are no ports to follow up.
+    let nmapText: string;
+    try {
+        nmapText = await helpers.callText("run_nmap", { target, scan_type: "service" });
+    } catch (err) {
+        console.log(`${c.err}nmap failed:${c.reset} ${(err as Error).message}`);
+        return;
+    }
     console.log(nmapText);
 
     const open = parseOpenPorts(nmapText);

@@ -267,7 +267,7 @@ A TypeScript + Bun MCP client for [raven-nest-mcp](https://github.com/tidynest/r
 
 ## Totals
 
-- **112 tests** (42 integration + 70 E2E), all passing when the Docker targets are up
+- Unit and integration tests under `src/` and `scripts/`, end-to-end tests under `tests/e2e/` that need the Docker targets. `bun test` prints the current counts; this file no longer keeps them, because they went stale.
 - Steps 1-49 complete
 
 ## Key Learnings
