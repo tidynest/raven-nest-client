@@ -26,6 +26,8 @@ with server `X.Y.Z`. A client-only fix waits for the next server version.
   not-found error lists every place it tried. (#13)
 - README and architecture notes describe the config the image has shipped
   since server 0.4.3.
+- CI runs the type check and the server-free tests on every pull request,
+  and a pushed `vX.Y.Z` tag creates the GitHub release from this file. (#12)
 
 ## [0.4.3] - 2026-11-28
 

@@ -184,6 +184,6 @@ The README status badges are self-hosted SVGs under `badges/`, not shields.io UR
 
 `scripts/gen-badges.ts` is the single source of truth: the release badge reads `package.json` `version`, the tool-count badge reads `TOOL_COUNT` in that script, and segment widths are computed so no SVG geometry is edited by hand.
 
-- **Cut a release:** `npm version <patch|minor|major>` (lockstep with the server - see the version note in the README). The `version` lifecycle script regenerates the badges and stages them into the version commit automatically.
+- **Cut a release:** `npm version <patch|minor|major>` (lockstep with the server - see the version note in the README). The `version` lifecycle script regenerates the badges and stages them into the version commit automatically. Pushing the `vX.Y.Z` tag runs `.github/workflows/release.yml`, which refuses a tag that differs from `package.json`, reruns CI, and creates the GitHub release from that version's CHANGELOG section.
 - **Change the tool count:** edit `TOOL_COUNT` in `scripts/gen-badges.ts`, then `bun run badges`.
 - **Regenerate on demand:** `bun run badges`.
