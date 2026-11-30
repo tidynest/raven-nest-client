@@ -10,7 +10,10 @@ import {
     type JsonRpcResponse,
     type JsonRpcMessage,
 } from "../types";
-import { SERVER_CONFIG } from "../config";
+import { SERVER_CONFIG, SERVER_SEARCHED } from "../config";
+
+/** Default request deadline: the server's 600 s tool timeout plus a margin. */
+export const DEFAULT_TIMEOUT_MS = 610_000;
 
 export class StdioTransport {
     // The child process handle - null until start() is called
@@ -38,13 +41,15 @@ export class StdioTransport {
     // Set via onNotification() - null means notifications are silently dropped.
     private notificationHandler?: (method: string, params?: Record<string, unknown>) => void;
 
-    // Timeout duration in milliseconds. Set to match the server's
-    // default_timeout_secs of 2 minutes (2 * 60s * 1000ms).
-    private defaultTimeout = 120_000;
+    // How long a request may go without a response or a progress
+    // notification, in milliseconds. The server's default_timeout_secs is
+    // 600, so the client waits ten seconds longer: a scan that hits the
+    // server's limit then reports the server's own timeout error.
+    private defaultTimeout = DEFAULT_TIMEOUT_MS;
 
     /** Creates a new transport instance pointing at the given server binary.
      *  Does not spawn the process yet - call start() to do that.
-     *  Optional timeout overrides the default 120s per-request deadline. */
+     *  Optional timeout overrides the default per-request deadline (DEFAULT_TIMEOUT_MS). */
     constructor(private binPath: string, timeout?: number) {
         if (timeout !== undefined) this.defaultTimeout = timeout;
     }
@@ -62,6 +67,7 @@ export class StdioTransport {
         if (!isFile && argv.length === 1 && whole.includes("/")) {
             throw new Error(
                 `Server not found: ${whole}\n` +
+                `Looked at: ${SERVER_SEARCHED.join(", ")}.\n` +
                 `Set RAVEN_SERVER to the raven-server binary path, or a launch ` +
                 `command like "docker run --rm -i ghcr.io/tidynest/raven-nest-mcp:latest".`,
             );
@@ -107,21 +113,31 @@ export class StdioTransport {
         this.proc.stdin.write(payload);
         this.proc.stdin.flush();
 
-        // Creates a timeout timer that starts immediately and is stored alongside
-        // the resolve/reject callbacks. If a response arrives in time, readLoop
-        // resolves the promise and clears the timer. If not, the timer fires,
-        // removes the dead entry from the map, and rejects with a clear message.
-        //
-        // Same pattern as Rust's `tokio::time::timeout` wrapping a
-        // `oneshot::Receiver` - the timeout races against the actual response.
+        // The timer races the response, like Rust's `tokio::time::timeout`
+        // around a `oneshot::Receiver`. readLoop clears it when the reply comes.
         return new Promise((resolve, reject) => {
-            const timer = setTimeout(() => {
-                this.pending.delete(id);
-                reject(new Error(`Request ${id} timed out after ${this.defaultTimeout}ms`));
-            }, this.defaultTimeout);
-
-            this.pending.set(id, {resolve, reject, timer});
+            const entry = {resolve, reject, timer: undefined as unknown as ReturnType<typeof setTimeout>};
+            this.pending.set(id, entry);
+            this.armTimer(id, entry);
         });
+    }
+
+    /** (Re)start the deadline for one pending request. When it fires, the
+     *  entry is dropped, the server is sent `notifications/cancelled` so it
+     *  can stop the scan, and the caller's promise is rejected. */
+    private armTimer(
+        id: number | string,
+        entry: { reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> },
+    ): void {
+        clearTimeout(entry.timer);
+        entry.timer = setTimeout(() => {
+            this.pending.delete(id);
+            void this.notify("notifications/cancelled", {
+                requestId: id,
+                reason: `client timed out after ${this.defaultTimeout}ms`,
+            }).catch(() => {});
+            entry.reject(new Error(`Request ${id} timed out after ${this.defaultTimeout}ms`));
+        }, this.defaultTimeout);
     }
 
     /** Send a JSON-RPC notification - fire-and-forget, no id field, no response.
@@ -159,13 +175,7 @@ export class StdioTransport {
      *  timeout while actively reporting progress. Each call restarts the full
      *  timeout window for every in-flight request. */
     resetPendingTimers(): void {
-        for (const [id, entry] of this.pending) {
-            clearTimeout(entry.timer);
-            entry.timer = setTimeout(() => {
-                this.pending.delete(id);
-                entry.reject(new Error(`Request ${id} timed out after ${this.defaultTimeout}ms`));
-            }, this.defaultTimeout);
-        }
+        for (const [id, entry] of this.pending) this.armTimer(id, entry);
     }
 
     /** Register a callback for server-initiated notifications.

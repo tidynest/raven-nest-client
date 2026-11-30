@@ -4,7 +4,7 @@
 // only be passed on when the file is there.
 
 import { describe, test, expect } from "bun:test";
-import { resolveServerConfig } from "./config";
+import { resolveServerBin, resolveServerConfig } from "./config";
 
 const BIN = "/srv/raven-nest-mcp/target/release/raven-server";
 const GUESS = "/srv/raven-nest-mcp/config/default.toml";
@@ -28,5 +28,36 @@ describe("resolveServerConfig", () => {
         const docker = "docker run --rm -i ghcr.io/tidynest/raven-nest-mcp:latest";
         expect(resolveServerConfig(docker, undefined, present)).toBeUndefined();
         expect(resolveServerConfig("raven-server", undefined, present)).toBeUndefined();
+    });
+});
+
+describe("resolveServerBin", () => {
+    const none = () => null;
+
+    test("RAVEN_SERVER wins without looking anywhere else", () => {
+        expect(resolveServerBin({ RAVEN_SERVER: "/opt/raven-server" }, absent, none).bin)
+            .toBe("/opt/raven-server");
+    });
+
+    test("the sibling checkout comes first when it has a build", () => {
+        const found = resolveServerBin({}, (p) => p.includes("raven-nest-mcp/target/release"), () => "/usr/bin/raven-server");
+        expect(found.bin).toContain("raven-nest-mcp/target/release/raven-server");
+    });
+
+    test("falls back to PATH, then to CARGO_TARGET_DIR", () => {
+        expect(resolveServerBin({}, absent, () => "/usr/bin/raven-server").bin)
+            .toBe("/usr/bin/raven-server");
+        const shared = resolveServerBin(
+            { CARGO_TARGET_DIR: "/cache/target" },
+            (p) => p === "/cache/target/release/raven-server",
+            none,
+        );
+        expect(shared.bin).toBe("/cache/target/release/raven-server");
+    });
+
+    test("names every place it tried when nothing is there", () => {
+        const { bin, tried } = resolveServerBin({ CARGO_TARGET_DIR: "/cache/target" }, absent, none);
+        expect(bin).toContain("raven-nest-mcp/target/release/raven-server");
+        expect(tried).toEqual([bin, "raven-server on PATH", "/cache/target/release/raven-server"]);
     });
 });

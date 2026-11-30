@@ -12,13 +12,39 @@ import { resolve, dirname } from "path";
 // string is a real file - see transport.ts. Quoted args inside a command aren't
 // supported; use a wrapper script if you need them.)
 //
-// Default: a sibling `raven-nest-mcp` checkout's release build, resolved relative
-// to this file so it works regardless of the client's CWD. Override for any other
-// layout - or to drive the published image - with RAVEN_SERVER.
-const DEFAULT_SERVER = resolve(
+// Without RAVEN_SERVER the client looks, in order, at a sibling
+// `raven-nest-mcp` checkout's release build (resolved from this file, so the
+// client's CWD does not matter), `raven-server` on PATH, and
+// $CARGO_TARGET_DIR/release/raven-server for a build into a shared target dir.
+const SIBLING_SERVER = resolve(
     import.meta.dir, "..", "..", "raven-nest-mcp", "target", "release", "raven-server",
 );
-export const SERVER_BIN = process.env.RAVEN_SERVER ?? DEFAULT_SERVER;
+
+/** Pick the server to launch. `tried` lists every place looked at, for the
+ *  error message when none of them has a server; the sibling path is then
+ *  returned, so that error names the usual location. */
+export function resolveServerBin(
+    env: Record<string, string | undefined>,
+    exists: (path: string) => boolean = existsSync,
+    which: (name: string) => string | null = (name) => Bun.which(name),
+): { bin: string; tried: string[] } {
+    if (env.RAVEN_SERVER) return { bin: env.RAVEN_SERVER, tried: ["RAVEN_SERVER"] };
+    const ifExists = (path: string) => (exists(path) ? path : undefined);
+    const places: [string, string | undefined][] = [
+        [SIBLING_SERVER, ifExists(SIBLING_SERVER)],
+        ["raven-server on PATH", which("raven-server") ?? undefined],
+    ];
+    if (env.CARGO_TARGET_DIR) {
+        const built = resolve(env.CARGO_TARGET_DIR, "release", "raven-server");
+        places.push([built, ifExists(built)]);
+    }
+    const found = places.find(([, bin]) => bin)?.[1];
+    return { bin: found ?? SIBLING_SERVER, tried: places.map(([place]) => place) };
+}
+
+const SERVER = resolveServerBin(process.env);
+export const SERVER_BIN = SERVER.bin;
+export const SERVER_SEARCHED = SERVER.tried;
 
 // Work out which config path, if any, to hand the server as RAVEN_CONFIG.
 //
