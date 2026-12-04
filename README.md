@@ -171,6 +171,8 @@ Files are written under the server's `output_dir` (default `/tmp/raven-nest` for
 
 **Scope enforcement:** when the server has an engagement `[scope]` allowlist enabled, every tool - including `http_request` - rejects out-of-scope hosts with an authorization error (MCP `-32600`). The client surfaces the message verbatim and does not retry; treat it as a hard boundary.
 
+**Approval questions:** the client announces MCP form elicitation, so a server can ask the person at the terminal a yes-or-no question before it goes on. The client prints the question and waits for `y` or `yes`. Anything else is a no. It answers only a form with a single yes-or-no field, and it declines without asking when it runs without a terminal, such as in a script or a pipe. No released raven-nest-mcp sends such a question yet. It is planned for the `msf_exploit` approval in the server's issue 32.
+
 ## Tests
 
 **Integration tests** (no Docker needed):
@@ -206,7 +208,7 @@ Metasploit tests require `msfrpcd` running on port 55553.
 | `index.ts` | CLI entry point - one-shot commands, REPL with tab completion |
 | `src/config.ts` | Shared config - server binary + config paths (env-overridable) |
 | `src/client/mcp-client.ts` | High-level MCP client - handshake, tool listing/caching, tool calls |
-| `src/client/transport.ts` | Stdio transport - JSON-RPC over stdin/stdout, timeouts, notification dispatch, config env injection |
+| `src/client/transport.ts` | Stdio transport - JSON-RPC over stdin/stdout, timeouts, notification dispatch, replies to server requests, config env injection |
 | `src/client/helpers.ts` | Typed wrappers - finding CRUD, scan management, engagement scoping, report generation |
 | `src/commands/scan.ts` | REPL scan subcommand dispatcher |
 | `src/commands/finding.ts` | REPL finding subcommand dispatcher |
@@ -218,6 +220,9 @@ Metasploit tests require `msfrpcd` running on port 55553.
 | `src/client/mcp-client.test.ts` | Integration tests - handshake, tools, findings, scans, caching, errors |
 | `src/client/helpers.test.ts` | Helper layer tests - typed finding/scan wrappers |
 | `src/commands/engagement.test.ts` | Engagement command tests - set → active → list round-trip |
+| `src/client/elicitation.ts` | Answers a server's `elicitation/create` request with a yes or no from the terminal |
+| `src/client/elicitation.test.ts` | Approval questions - accept, decline, no terminal, unsupported form, against `tests/fixtures/elicit-server.ts` |
+| `src/client/protocol.test.ts` | Protocol version negotiation, against `tests/fixtures/progress-server.ts` |
 | `src/client/progress.test.ts` | Progress contract - token sent, `notifications/progress` received, against `tests/fixtures/progress-server.ts` |
 | `tests/e2e/` | E2E tests - 36 tools against Docker targets + filesystem fixtures (6 files) |
 
