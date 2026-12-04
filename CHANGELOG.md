@@ -9,6 +9,12 @@ with server `X.Y.Z`. A client-only fix waits for the next server version.
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-04
+
+Tracks raven-nest-mcp 0.4.4, which reports a scan that never started as an
+error. The client now shows such a result as a failure and waits as long as
+the server does. Tool count unchanged at 46.
+
 ### Fixed
 - `call` printed a failed tool call like a successful one. A result the
   server flags with `isError` now goes to stderr as a failure, and the CLI
