@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // tests/fixtures/progress-server.ts
-// Scripted stdio MCP server for src/client/progress.test.ts. It answers the
+// Scripted stdio MCP server for src/client/progress.test.ts and
+// src/client/protocol.test.ts. It answers the
 // handshake, then for each tools/call sends one progress notification when the
 // request carried a progressToken and none when it did not. raven-nest-mcp has
 // followed that contract since 0.4.1, so the test needs no Rust build.
@@ -16,7 +17,9 @@ for await (const line of console) {
             jsonrpc: "2.0",
             id,
             result: {
-                protocolVersion: params.protocolVersion,
+                // Echoes the client's version, as a server that supports it does.
+                // FIXTURE_PROTOCOL_VERSION makes it answer with another one.
+                protocolVersion: process.env.FIXTURE_PROTOCOL_VERSION ?? params.protocolVersion,
                 capabilities: { tools: {} },
                 serverInfo: { name: "progress-fixture", version: "0.0.0" },
             },

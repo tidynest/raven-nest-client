@@ -4,7 +4,7 @@
 // finding CRUD, report generation, scan lifecycle, caching, and error handling.
 
 import { describe, test, expect, afterAll } from "bun:test";
-import { McpClient } from "./mcp-client";
+import { McpClient, PROTOCOL_VERSIONS } from "./mcp-client";
 import { SERVER_BIN } from "../config";
 
 // -- Core handshake and tool discovery ------------------------------------
@@ -19,7 +19,8 @@ describe("McpClient", () => {
         handshake = await client.connect();
 
         // Verify the server returned expected protocol metadata
-        expect(handshake.protocolVersion).toBe("2025-03-26");
+        // The current server speaks the newest version the client offers.
+        expect(handshake.protocolVersion).toBe(PROTOCOL_VERSIONS[0]);
         expect(handshake.serverInfo.name).toBe("io.github.tidynest/raven-nest-mcp");
         // Server sets its own server_info in get_info(), so this tracks the
         // raven-nest product version, not the rmcp SDK crate. Match the semver

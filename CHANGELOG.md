@@ -9,6 +9,12 @@ with server `X.Y.Z`. A client-only fix waits for the next server version.
 
 ## [Unreleased]
 
+### Changed
+- The handshake offers MCP protocol `2025-11-25` and accepts `2025-06-18`
+  or `2025-03-26` from an older server. Before, the client offered
+  `2025-03-26` and refused anything else. `2026-07-28` is not offered: it
+  replaces the handshake itself and needs its own change. (#11)
+
 ## [0.4.4] - 2026-12-04
 
 Tracks raven-nest-mcp 0.4.4, which reports a scan that never started as an
