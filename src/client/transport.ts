@@ -6,6 +6,7 @@
 import type { Subprocess } from "bun";
 import {
     JSONRPC_VERSION,
+    METHOD_NOT_FOUND,
     type JsonRpcRequest,
     type JsonRpcResponse,
     type JsonRpcMessage,
@@ -40,6 +41,10 @@ export class StdioTransport {
     // Optional callback for server-initiated notifications (no id field).
     // Set via onNotification() - null means notifications are silently dropped.
     private notificationHandler?: (method: string, params?: Record<string, unknown>) => void;
+
+    // Optional callback for requests the server sends us. It resolves to the
+    // result, or to undefined for a method this client does not implement.
+    private requestHandler?: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
 
     // How long a request may go without a response or a progress
     // notification, in milliseconds. The server's default_timeout_secs is
@@ -186,6 +191,32 @@ export class StdioTransport {
         this.notificationHandler = handler;
     }
 
+    /** Register a callback for requests the server sends, such as
+     *  "elicitation/create". Resolve to undefined for an unknown method. */
+    onRequest(handler: (method: string, params?: Record<string, unknown>) => Promise<unknown>): void {
+        this.requestHandler = handler;
+    }
+
+    /** Answer one server request: the handler's result, or an error when the
+     *  method is not one we implement or the handler threw. A request left
+     *  unanswered would hang the server's side of the call. */
+    private async answer(request: JsonRpcRequest): Promise<void> {
+        const reply = (body: object) => {
+            this.proc?.stdin.write(JSON.stringify({ jsonrpc: JSONRPC_VERSION, id: request.id, ...body }) + "\n");
+            this.proc?.stdin.flush();
+        };
+        try {
+            const result = await this.requestHandler?.(request.method, request.params);
+            if (result === undefined) {
+                reply({ error: { code: METHOD_NOT_FOUND, message: `Method not found: ${request.method}` } });
+            } else {
+                reply({ result });
+            }
+        } catch (err) {
+            reply({ error: { code: -32603, message: err instanceof Error ? err.message : String(err) } });
+        }
+    }
+
     /** Background loop: reads stdout chunks, splits on newlines, parses each
      *  line as JSON-RPC, and resolves the matching pending Promise.
      *
@@ -222,6 +253,15 @@ export class StdioTransport {
                         // These are progress ticks, log messages, etc.
                         if (!("id" in response)) {
                             this.notificationHandler?.(response.method, response.params);
+                            continue;
+                        }
+
+                        // A request from the server carries a method as well as
+                        // an id. Its id comes from the server's own counter and
+                        // can equal one of ours, so it must never reach the
+                        // pending lookup below.
+                        if ("method" in response) {
+                            void this.answer(response);
                             continue;
                         }
 

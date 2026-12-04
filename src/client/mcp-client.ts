@@ -4,6 +4,7 @@
 // and exposes typed methods for tool discovery and invocation.
 
 import { StdioTransport } from "./transport";
+import { answerElicitation, type Confirm, type ElicitParams } from "./elicitation";
 import { isJsonRpcError } from "../types";
 import pkg from "../../package.json";
 import type {
@@ -33,16 +34,27 @@ export class McpClient {
     // Optional callback invoked when the server sends progress notifications
     private onProgress?:    (message: string) => void;
 
+    // Asks the person a yes-or-no question for the server. Undefined when
+    // there is no terminal, and the server's question is then declined.
+    private confirm?:       Confirm;
+
     // Source of progress tokens - one per tool call, so each is unique among
     // the requests in flight, which is all the protocol asks of a token
     private progressSeq     = 0;
 
     /** Creates a new MCP client targeting the given server binary.
      *  Optionally accepts a progress callback for long-running tool updates.
-     *  Optional timeout (ms) overrides the default per-request deadline (DEFAULT_TIMEOUT_MS). */
-    constructor(binPath: string, onProgress?: (message: string) => void, timeout?: number) {
+     *  Optional timeout (ms) overrides the default per-request deadline (DEFAULT_TIMEOUT_MS).
+     *  Optional `confirm` puts a server's approval question to the person. */
+    constructor(
+        binPath: string,
+        onProgress?: (message: string) => void,
+        timeout?: number,
+        confirm?: Confirm,
+    ) {
         this.transport      = new StdioTransport(binPath, timeout);
         this.onProgress     = onProgress;
+        this.confirm        = confirm;
     }
 
     /** Start the server process and complete the MCP handshake.
@@ -65,10 +77,25 @@ export class McpClient {
             }
         });
 
-        // Step 1: negotiate protocol version and exchange capabilities
+        // Answer the two requests a server may send us. The person gets as
+        // long as they need: the deadline of the tool call that is waiting on
+        // their answer restarts when the question arrives and when it is answered.
+        this.transport.onRequest(async (method, params) => {
+            if (method === "ping") return {};
+            if (method !== "elicitation/create") return undefined;
+            this.transport.resetPendingTimers();
+            const answer = await answerElicitation(params as ElicitParams, this.confirm);
+            this.transport.resetPendingTimers();
+            return answer;
+        });
+
+        // Step 1: negotiate protocol version and exchange capabilities.
+        // Form elicitation is always announced, with or without a terminal:
+        // a server that wants a human yes must not fall back to asking the
+        // caller, so without a terminal the answer is a decline.
         const response = await this.transport.request("initialize", {
             protocolVersion:    PROTOCOL_VERSIONS[0],
-            capabilities:       {},
+            capabilities:       { elicitation: { form: {} } },
             clientInfo: { name: "raven-nest-client", version: pkg.version },
         });
 

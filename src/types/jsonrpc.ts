@@ -64,9 +64,13 @@ export interface JsonRpcNotification {
     params?: Record<string, unknown>;
 }
 
-/** Any message from the server: either a response to a request we sent,
- *  or an unsolicited notification the server pushed to us. */
-export type JsonRpcMessage = JsonRpcResponse | JsonRpcNotification;
+/** Any message from the server: a response to a request we sent, an
+ *  unsolicited notification, or a request of its own that we must answer.
+ *  A server request has the shape of ours: both `id` and `method`. */
+export type JsonRpcMessage = JsonRpcResponse | JsonRpcNotification | JsonRpcRequest;
+
+/** JSON-RPC's code for a method the receiver does not implement. */
+export const METHOD_NOT_FOUND = -32601;
 
 /** Type guard: narrows a JSON-RPC response to the error variant.
  *  Checks for the presence of the `error` key to discriminate. */

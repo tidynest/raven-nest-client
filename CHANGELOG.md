@@ -9,6 +9,21 @@ with server `X.Y.Z`. A client-only fix waits for the next server version.
 
 ## [Unreleased]
 
+### Added
+- The client announces MCP form elicitation and answers a server's
+  `elicitation/create` request. It prints the question and reads a yes or
+  no from the terminal. A form with anything but one yes-or-no field is
+  declined, and so is every request when there is no terminal. This is the
+  client half of the human approval planned for `msf_exploit` in
+  raven-nest-mcp issue 32. No released server sends the request yet. (#10)
+
+### Fixed
+- A request from the server was matched against the client's own pending
+  requests by id. The two sides count ids separately, so a server request
+  could be taken for the answer to a tool call. Server requests are now
+  answered, with a method-not-found error for one the client does not
+  implement, and `ping` gets its empty reply.
+
 ### Changed
 - The handshake offers MCP protocol `2025-11-25` and accepts `2025-06-18`
   or `2025-03-26` from an older server. Before, the client offered

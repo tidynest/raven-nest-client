@@ -12,6 +12,7 @@ import { handleFindingCommand, parseArgs } from "./src/commands/finding";
 import { handleEngagementCommand } from "./src/commands/engagement";
 import { handleReconCommand } from "./src/commands/recon";
 import type { ToolDefinition } from "./src/types";
+import type { Confirm } from "./src/client/elicitation";
 import { SERVER_BIN } from "./src/config";
 import pkg from "./package.json";
 
@@ -218,7 +219,7 @@ async function main() {
     // Set up a client with progress callback for long-running tools
     const client = new McpClient(SERVER_BIN, (msg) => {
         console.error(`${c.dim}[progress] ${msg}${c.reset}`);
-    });
+    }, undefined, terminalConfirm());
     const toolName = args[3];
 
     // Validate command before attempting connection
@@ -262,17 +263,37 @@ function ask(rl: ReturnType<typeof createInterface>, prompt: string): Promise<st
     return new Promise(resolve => rl.question(prompt, resolve));
 }
 
+/** Builds the yes-or-no prompt the server's approval questions go through,
+ *  or undefined when stdin is not a terminal and nobody can answer.
+ *  `shared` returns the REPL's readline when there is one: two interfaces on
+ *  one stdin would fight over the input. Only an explicit "y" or "yes" is a yes. */
+function terminalConfirm(shared?: () => ReturnType<typeof createInterface> | null): Confirm | undefined {
+    if (!process.stdin.isTTY) return undefined;
+    return async (message) => {
+        const own = shared?.() ? null : createInterface({ input: process.stdin, output: process.stderr });
+        try {
+            const reply = await ask(
+                (shared?.() ?? own)!,
+                `\n${c.label}The server asks for your approval:${c.reset}\n${message}\n${c.label}Approve? [y/N]${c.reset} `,
+            );
+            return /^y(es)?$/i.test(reply.trim());
+        } finally {
+            own?.close();
+        }
+    };
+}
+
 /** Interactive REPL with tab completion for commands and tool names.
  *  Supports all CLI commands plus scan/finding management shortcuts. */
 async function repl() {
+    // Declared outside try so finally can close it even on setup exceptions
+    let rl: ReturnType<typeof createInterface> | null = null;
+
     // Set up client with progress callback
     const client = new McpClient(SERVER_BIN, (msg) => {
         console.error(`${c.dim}[progress] ${msg}${c.reset}`);
-    });
+    }, undefined, terminalConfirm(() => rl));
     const helpers = new RavenHelpers(client);
-
-    // Declared outside try so finally can close it even on setup exceptions
-    let rl: ReturnType<typeof createInterface> | null = null;
 
     try {
         await connect(client);

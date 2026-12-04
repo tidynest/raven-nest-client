@@ -26,4 +26,4 @@ jobs:
       - run: bunx tsc --noEmit
       # Only the tests that need neither raven-server nor Docker. The
       # integration and end-to-end suites stay local, see README "Tests".
-      - run: bun test src/config.test.ts src/client/progress.test.ts src/client/protocol.test.ts src/run-call.test.ts scripts
+      - run: bun test src/config.test.ts src/client/progress.test.ts src/client/protocol.test.ts src/client/elicitation.test.ts src/run-call.test.ts scripts
