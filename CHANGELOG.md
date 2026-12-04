@@ -9,13 +9,19 @@ with server `X.Y.Z`. A client-only fix waits for the next server version.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
+Tracks raven-nest-mcp 0.5.0, which asks a person before `msf_exploit` runs.
+The client answers that question from the terminal and speaks the newer
+MCP protocol versions. Tool count unchanged at 46.
+
 ### Added
 - The client announces MCP form elicitation and answers a server's
   `elicitation/create` request. It prints the question and reads a yes or
   no from the terminal. A form with anything but one yes-or-no field is
   declined, and so is every request when there is no terminal. This is the
-  client half of the human approval planned for `msf_exploit` in
-  raven-nest-mcp issue 32. No released server sends the request yet. (#10)
+  client half of the human approval for `msf_exploit` in raven-nest-mcp
+  issue 32. Servers from 0.5.0 send the request. (#10)
 
 ### Fixed
 - A request from the server was matched against the client's own pending
