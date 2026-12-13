@@ -304,7 +304,7 @@ async function repl() {
         let active = await helpers.activeEngagement().catch(() => undefined);
         const commands = ["list", "call", "describe", "scan", "scans", "finding", "findings", "engagement", "engagements", "report", "recon", "help", "quit"];
 
-        // Set up readline with tab completion and persistent history
+        // Set up readline with tab completion and in-session history
         rl = createInterface({
             input:       process.stdin,
             output:      process.stdout,
