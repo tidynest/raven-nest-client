@@ -26,9 +26,11 @@ export async function handleFindingCommand(
             // Validate that all required fields are present
             if (!params.title || !params.severity || !params.description ||
                 !params.target || !params.tool) {
-                console.log(`${c.label}Usage:${c.reset} finding save
-                title=... severity=... description=... target=...
-                tool=... [evidence=...] [remediation=...] [cvss=...] [cve=...] [owasp_category=...]`);
+                console.log(`${c.label}Usage:${c.reset} Enter all five fields on one line:
+  finding save title=Review severity=info description="Check logs" target=demo tool=manual
+  Severity: info, low, medium, high, critical.
+  Optional fields: evidence, remediation, cvss, cve, owasp_category, scan_id.
+  Add each as name=value. Use a number from 0 to 10 for cvss.`);
                 return;
             }
 
@@ -49,7 +51,7 @@ export async function handleFindingCommand(
         }
         case "get":
             if (!arg) {
-                console.log(`${c.label}Usage:${c.reset} finding get <id>`);
+                console.log(`${c.label}Usage:${c.reset} finding get ID. Copy the ID from findings.`);
                 return;
             }
             console.log(await helpers.getFinding(arg));
@@ -57,7 +59,7 @@ export async function handleFindingCommand(
 
         case "delete":
             if (!arg) {
-                console.log(`${c.label}Usage:${c.reset} finding delete <id>`);
+                console.log(`${c.label}Usage:${c.reset} finding delete ID. Copy the ID from findings.`);
                 return;
             }
             const deleted = await helpers.deleteFinding(arg);
@@ -66,7 +68,7 @@ export async function handleFindingCommand(
 
         default:
             // No recognised subcommand - show usage hint
-            console.log(`${c.label}Usage:${c.reset} finding <save|get|delete>`);
+            console.log(`${c.label}Usage:${c.reset} findings lists IDs. Choose a command:\n  finding save   Show the fields to fill in.\n  finding get ID   Read a note.\n  finding delete ID   Remove a note.`);
     }
 }
 

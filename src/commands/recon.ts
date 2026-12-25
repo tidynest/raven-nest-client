@@ -55,7 +55,9 @@ export async function handleReconCommand(
 ): Promise<void> {
     const target = parts[1];
     if (!target) {
-        console.log(`${c.label}Usage:${c.reset} recon <target>`);
+        console.log(`${c.label}Usage:${c.reset} recon TARGET. Try recon 127.0.0.1.
+  TARGET: one IP address or host name you may test. Leave out http://.
+  It runs nmap to find services, then whatweb on each web server it finds.`);
         return;
     }
 

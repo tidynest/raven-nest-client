@@ -13,6 +13,11 @@ with server `X.Y.Z`. A client-only fix waits for the next server version.
 - A field that takes true or false rejects any other value. Anything but
   `true` used to become false, so `verify=yes` ran with the check off.
 - `cvss` must be a number from 0 to 10. An empty `cvss=` is an error too.
+- `--help`, `help`, `describe` and every usage line use plain words and
+  complete examples, without `<...>`, `[...]` or `|`. `scan launch` and
+  `recon` say what to type and what they do.
+- The README is a short start page. Setup, commands and development moved
+  to `docs/SETUP.md`, `docs/COMMANDS.md` and `docs/DEVELOPMENT.md`.
 
 ### Fixed
 - One-shot commands and `quit` hung when the server ran in Docker without
