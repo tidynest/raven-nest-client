@@ -91,7 +91,7 @@ Each stage is one tool call, so the server's output caps and, when set, its budg
 
 ### Review a finding (development server)
 
-These additions are not in the 0.5.0 image. Check `describe save_finding` for `template` before using them. Use `call` for the extra fields, not the shorter `finding` command.
+These additions are not in the 0.5.1 image. Check `describe save_finding` for `template` before using them. Use `call` for the extra fields, not the shorter `finding` command.
 
 At the Raven prompt, save a practice note. Copy its ID into the next lines in place of `ID`.
 
@@ -116,7 +116,7 @@ Read the path in the report reply. For a local server, open that file. It is und
 
 ```sh
 umask 077
-docker run --rm -v raven-nest-data:/data:ro --entrypoint cat ghcr.io/tidynest/raven-nest-mcp:0.5.0 /data/FILE > review.html
+docker run --rm -v raven-nest-data:/data:ro --entrypoint cat ghcr.io/tidynest/raven-nest-mcp:0.5.1 /data/FILE > review.html
 ```
 
 Use the extension of your chosen format. The example reads the volume without changing it.

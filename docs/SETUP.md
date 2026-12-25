@@ -18,12 +18,12 @@ Those checks work without a server. Now choose one server below. An `export` app
 
 ## Docker
 
-[Install Docker](https://docs.docker.com/get-started/get-docker/) and start it. You do not need Rust. For client 0.5.0:
+[Install Docker](https://docs.docker.com/get-started/get-docker/) and start it. You do not need Rust. For client 0.5.1:
 
 ```sh
 docker version
-docker pull ghcr.io/tidynest/raven-nest-mcp:0.5.0
-export RAVEN_SERVER="docker run --rm -i --init -v raven-nest-data:/var/lib/raven-nest ghcr.io/tidynest/raven-nest-mcp:0.5.0"
+docker pull ghcr.io/tidynest/raven-nest-mcp:0.5.1
+export RAVEN_SERVER="docker run --rm -i --init -v raven-nest-data:/var/lib/raven-nest ghcr.io/tidynest/raven-nest-mcp:0.5.1"
 bun run index.ts call list_findings
 ```
 
