@@ -35,10 +35,11 @@ export async function handleFindingCommand(
             // Build typed params - convert cvss from string to number if present
             // (parseArgs returns all strings, but SaveFindingParams.cvss expects number)
             const typed: Record<string, unknown> = { ...params };
-            if (typed.cvss) {
-                typed.cvss = Number(typed.cvss);
-                if (isNaN(typed.cvss as number)) {
-                    console.log(`${c.err}Error:${c.reset} cvss must be a number`);
+            if (params.cvss !== undefined) {
+                try {
+                    typed.cvss = parseCvss(params.cvss);
+                } catch (error) {
+                    console.log(`${c.err}Error:${c.reset} ${(error as Error).message}`);
                     return;
                 }
             }
@@ -81,4 +82,14 @@ export function parseArgs(pairs: string[]): Record<string, string> {
         result[pair.slice(0, eq)] = pair.slice(eq + 1);
     }
     return result;
+}
+
+/** Parse a CVSS score. Throws unless the text is a number from 0 to 10, so
+ *  an empty or out-of-range score never reaches the server. */
+export function parseCvss(value: string): number {
+    const score = Number(value);
+    if (!value.trim() || !Number.isFinite(score) || score < 0 || score > 10) {
+        throw new Error("cvss must be a number from 0 to 10");
+    }
+    return score;
 }

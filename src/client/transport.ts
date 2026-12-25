@@ -34,10 +34,6 @@ export class StdioTransport {
         }
     >();
 
-    // Accumulates partial stdout chunks until a full newline-delimited JSON
-    // message is available (the server sends one JSON object per line)
-    private buffer = "";
-
     // Optional callback for server-initiated notifications (no id field).
     // Set via onNotification() - null means notifications are silently dropped.
     private notificationHandler?: (method: string, params?: Record<string, unknown>) => void;
@@ -63,7 +59,7 @@ export class StdioTransport {
      *  All three stdio channels are piped so we own the full data flow. */
     async start(): Promise<void> {
         // binPath is either a plain binary path or a wrapper command
-        // (e.g. `docker run --rm -i <image>`). A real file is spawned as-is so
+        // (e.g. `docker run --rm -i --init <image>`). A real file is spawned as-is so
         // paths with spaces work; otherwise the string is split on whitespace
         // into argv. A bare name (no "/") is left for PATH resolution.
         const whole = this.binPath.trim();
@@ -74,7 +70,7 @@ export class StdioTransport {
                 `Server not found: ${whole}\n` +
                 `Looked at: ${SERVER_SEARCHED.join(", ")}.\n` +
                 `Set RAVEN_SERVER to the raven-server binary path, or a launch ` +
-                `command like "docker run --rm -i ghcr.io/tidynest/raven-nest-mcp:latest".`,
+                `command like "docker run --rm -i --init ghcr.io/tidynest/raven-nest-mcp:latest".`,
             );
         }
 
@@ -162,17 +158,34 @@ export class StdioTransport {
         this.proc.stdin.flush();
     }
 
-    /** Tear down: reject any in-flight requests, then kill the child process. */
-    async stop(): Promise<void> {
-        // Any requests still waiting will never get a response - reject them
-        for (const [, {reject, timer}] of this.pending) {
+    private rejectPending(message: string): void {
+        for (const { reject, timer } of this.pending.values()) {
             clearTimeout(timer);
-            reject(new Error("Transport stopped"));
+            reject(new Error(message));
         }
         this.pending.clear();
+    }
 
-        this.proc?.kill();
+    /** Close stdin first so a wrapper such as Docker can forward EOF. */
+    async stop(): Promise<void> {
+        const proc = this.proc;
         this.proc = null;
+        this.rejectPending("Transport stopped");
+        if (!proc) return;
+
+        const terminate = setTimeout(() => proc.kill(), 1500);
+        const force = setTimeout(() => proc.kill("SIGKILL"), 3000);
+        try {
+            try {
+                await proc.stdin.end();
+            } catch {
+                // The server may already have closed its side of the pipe.
+            }
+            await proc.exited;
+        } finally {
+            clearTimeout(terminate);
+            clearTimeout(force);
+        }
     }
 
     /** Reset the timeout timer on all pending requests. Called when a progress
@@ -201,7 +214,9 @@ export class StdioTransport {
      *  method is not one we implement or the handler threw. A request left
      *  unanswered would hang the server's side of the call. */
     private async answer(request: JsonRpcRequest): Promise<void> {
+        const child = this.proc;
         const reply = (body: object) => {
+            if (this.proc !== child) return;
             this.proc?.stdin.write(JSON.stringify({ jsonrpc: JSONRPC_VERSION, id: request.id, ...body }) + "\n");
             this.proc?.stdin.flush();
         };
@@ -222,27 +237,29 @@ export class StdioTransport {
      *
      *  Why a manual buffer? Bun streams deliver arbitrary byte chunks -
      *  a single chunk may contain half a line, one line, or several.
-     *  We accumulate into `this.buffer` and extract complete lines. */
+     *  We accumulate into `buffer` and extract complete lines. */
     private async readLoop(): Promise<void> {
         if (!this.proc?.stdout) return;
 
         const decoder = new TextDecoder();
-        const reader = this.proc.stdout.getReader();
+        const proc = this.proc;
+        const reader = proc.stdout.getReader();
+        let buffer = "";
 
         try {
             while (true) {
                 const {done, value} = await reader.read();
-                if (done) break;  // server closed stdout (process exiting)
+                if (done || this.proc !== proc) break;  // server closed stdout (process exiting)
 
                 // Append chunk; { stream: true } handles multibyte characters
                 // that might be split across chunk boundaries
-                this.buffer += decoder.decode(value, {stream: true});
+                buffer += decoder.decode(value, {stream: true});
 
                 // Extract every complete line from the buffer
                 let newlineIdx: number;
-                while ((newlineIdx = this.buffer.indexOf("\n")) !== -1) {
-                    const line = this.buffer.slice(0, newlineIdx).trim();
-                    this.buffer = this.buffer.slice(newlineIdx + 1);
+                while ((newlineIdx = buffer.indexOf("\n")) !== -1) {
+                    const line = buffer.slice(0, newlineIdx).trim();
+                    buffer = buffer.slice(newlineIdx + 1);
 
                     if (!line) continue;  // skip blank lines between messages
 
@@ -261,7 +278,7 @@ export class StdioTransport {
                         // can equal one of ours, so it must never reach the
                         // pending lookup below.
                         if ("method" in response) {
-                            void this.answer(response);
+                            void this.answer(response).catch(() => this.rejectPending("Server closed the connection"));
                             continue;
                         }
 
@@ -283,6 +300,7 @@ export class StdioTransport {
             }
         } finally {
             reader.releaseLock();
+            if (this.proc === proc) this.rejectPending("Server closed the connection");
         }
     }
 }

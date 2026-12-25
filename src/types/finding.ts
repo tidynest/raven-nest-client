@@ -18,6 +18,8 @@ export interface SaveFindingParams {
     target:             string;
     /** Name of the security tool that discovered it */
     tool:               string;
+    /** Optional link to a stored job. */
+    scan_id?:           string;
     /** Raw evidence (e.g. HTTP response snippet, error message) */
     evidence?:          string;
     /** Suggested fix or mitigation steps */

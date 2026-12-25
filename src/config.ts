@@ -7,7 +7,7 @@ import { resolve, dirname } from "path";
 // How to launch the MCP server. RAVEN_SERVER may be either:
 //   • a path to a `raven-server` binary, e.g. /opt/raven/raven-server, or
 //   • a full launch command, e.g.
-//     "docker run --rm -i ghcr.io/tidynest/raven-nest-mcp:latest"
+//     "docker run --rm -i --init ghcr.io/tidynest/raven-nest-mcp:latest"
 // (whitespace-separated; a path containing spaces still works as long as the whole
 // string is a real file - see transport.ts. Quoted args inside a command aren't
 // supported; use a wrapper script if you need them.)

@@ -8,7 +8,7 @@ import { createInterface } from "readline";
 import { McpClient } from "./src/client/mcp-client";
 import { RavenHelpers } from "./src/client/helpers";
 import { handleScanCommand } from "./src/commands/scan";
-import { handleFindingCommand, parseArgs } from "./src/commands/finding";
+import { handleFindingCommand, parseArgs, parseCvss } from "./src/commands/finding";
 import { handleEngagementCommand } from "./src/commands/engagement";
 import { handleReconCommand } from "./src/commands/recon";
 import type { ToolDefinition } from "./src/types";
@@ -95,8 +95,10 @@ export function coerceArgs(
             // Number("") and Number("  ") are 0 - treat an empty value as
             // unparseable so a stray `key=` doesn't silently become 0.
             const num = value.trim() === "" ? NaN : Number(value);
+            if (!Number.isNaN(num) && !Number.isFinite(num)) throw new Error(`${key} must be finite.`);
             result[key] = isNaN(num) ? value : num;
         } else if (types.includes("boolean")) {
+            if (value !== "true" && value !== "false") throw new Error(`${key} must be true or false.`);
             result[key] = value === "true";
         } else {
             result[key] = value;
@@ -155,7 +157,7 @@ async function runDescribe(client: McpClient, toolName: string): Promise<void> {
     const { tools } = await client.listTools();
     const match = tools.find(t => t.name === toolName);
     if (match) printToolDetail(match);
-    else console.log(`${c.err}Unknown tool:${c.reset} ${toolName}`);
+    else throw new Error(`Unknown tool: ${toolName}. Use list to check the spelling.`);
 }
 
 /** Coerce args to their schema types, invoke the tool, then print each content
@@ -166,6 +168,7 @@ export async function runCall(client: McpClient, toolName: string, argTokens: st
     const { tools } = await client.listTools();
     const def       = tools.find(t => t.name === toolName);
     const raw       = parseArgs(argTokens);
+    if (toolName === "save_finding" && raw.cvss !== undefined) parseCvss(raw.cvss);
     const args      = def ? coerceArgs(raw, def) : raw;
 
     const t0        = performance.now();
@@ -187,7 +190,7 @@ export async function runCall(client: McpClient, toolName: string, argTokens: st
  *  subcommands (list, call, describe), or falls through to the REPL. */
 async function main() {
     // Filter out flags so positional args are clean
-    const args = process.argv.filter(a => !a.startsWith("--"));
+    const args = process.argv.filter(a => a !== "--no-color");
     const command = args[2];
 
     // Handle CLI flags before connecting to the server
@@ -222,16 +225,18 @@ async function main() {
     }, undefined, terminalConfirm());
     const toolName = args[3];
 
-    // Validate command before attempting connection
-    if (command !== "list" && command !== "call" && command !== "describe") {
-        console.log(`${c.label}Usage:${c.reset} bun run index.ts <list | call <tool> [key=value ...] | describe <tool>>`);
-        return;
-    }
-
-    // "call" and "describe" both require a tool name argument
-    if ((command === "call" || command === "describe") && !toolName) {
-        console.log(`${c.err}Error:${c.reset} missing tool name`);
-        console.log(`${c.label}Usage:${c.reset} bun run index.ts ${command} <tool>`);
+    // Reject malformed commands before starting a server.
+    const fields = args.slice(4);
+    const valid = (command === "list" && args.length === 3)
+        || (command === "describe" && toolName && !fields.length)
+        || (command === "call" && toolName && fields.every(field => /^[a-zA-Z_]\w*=/.test(field)));
+    if (!valid || toolName?.startsWith("--")) {
+        console.error(`${c.err}Usage:${c.reset} Choose one terminal command:`);
+        console.error("  bun run index.ts list");
+        console.error("  bun run index.ts describe TOOL");
+        console.error("  bun run index.ts call TOOL   Add fields as name=value.");
+        console.error("For interactive shortcuts, run bun run index.ts first. Then type help.");
+        process.exitCode = 2;
         return;
     }
 
@@ -243,7 +248,7 @@ async function main() {
                 await runList(client);
                 break;
             case "call":
-                if (!(await runCall(client, toolName!, process.argv.slice(4)))) process.exitCode = 1;
+                if (!(await runCall(client, toolName!, fields))) process.exitCode = 1;
                 break;
             case "describe":
                 await runDescribe(client, toolName!);
@@ -442,6 +447,7 @@ async function repl() {
         }
     } catch (err) {
         console.error(`${c.err}Error:${c.reset}`, (err as Error).message);
+        process.exitCode = 1;
     } finally {
         // Close readline in finally so exceptions between creation and the
         // while loop can't leave stdin open and hang the process

@@ -22,7 +22,7 @@
 +---------------------------------------------+
 |              StdioTransport                   |  src/client/transport.ts
 |  spawn process, JSON-RPC over stdin/stdout,   |
-|  request timeouts, stderr capture,            |
+|  request timeouts, inherited stderr,            |
 |  notification dispatch, config env injection  |
 +---------------------------------------------+
                 |                |
@@ -130,7 +130,7 @@ and lets the server run its own lookup.
 An explicit `RAVEN_CONFIG` in the client's environment is passed on unchecked.
 A wrong path there is the user's to fix, and the server says so.
 
-If `RAVEN_SERVER` is a launch command instead (e.g. `docker run --rm -i ghcr.io/tidynest/raven-nest-mcp:latest`), the transport splits it into argv and spawns it directly; `SERVER_CONFIG` stays undefined. Images after server 0.4.2 load `/etc/raven-nest/config.toml`, which the image ships, unless another config is mounted. Override either via env for non-standard layouts.
+If `RAVEN_SERVER` is a launch command instead (e.g. `docker run --rm -i --init ghcr.io/tidynest/raven-nest-mcp:latest`), the transport splits it into argv and spawns it directly; `SERVER_CONFIG` stays undefined. Images after server 0.4.2 load `/etc/raven-nest/config.toml`, which the image ships, unless another config is mounted. Override either via env for non-standard layouts.
 
 ## Type system
 
@@ -159,6 +159,10 @@ Design choices:
 | Tool list caching | `cachedTools: T[] \| null` in McpClient, null = not fetched, cleared on disconnect |
 | Config injection | `RAVEN_CONFIG` env var passed to spawned server via `Bun.spawn({ env })`, only when the user set it or the guessed file exists |
 
+## Shutdown
+
+On disconnect, the client rejects outstanding requests and closes the input pipe. This lets Docker forward end-of-file to the server. If the child is still running after 1.5 seconds, the client sends a termination signal. At 3 seconds it forces the child to exit. If the server closes its output first, waiting requests fail immediately.
+
 ## Test coverage
 
 **Integration tests** - in `src/`. Most run against the real Rust server; the progress contract test runs against a scripted stdio server in `tests/fixtures/`:
@@ -168,10 +172,10 @@ Design choices:
 - Error handling (nonexistent tool, missing params, invalid IDs)
 - Typed helper layer (RavenHelpers finding, scan + engagement methods)
 
-**E2E tests** - 6 files in `tests/e2e/`, against Docker targets:
+**End-to-end tests** in `tests/e2e/` include pure checks and tests that require Docker targets:
 - Pure function tests: tokenize, coerceArgs, parseArgs edge cases, recon port parsing + web-port filter
 - REPL code paths: call with coerceArgs, quoted multi-word values, NaN validation, error recovery
-- 36 server tools exercised against Juice Shop (port 3000), bWAPP (port 80), and local filesystem fixtures
+- Server tools exercised against Juice Shop (port 3000), bWAPP (port 80), and local filesystem fixtures
 - Security tools: nmap, whatweb, nikto, nuclei, feroxbuster, ffuf, dalfox, sqlmap, wpscan, testssl, subfinder, dnsrecon, enum4linux_ng, masscan, hydra, john
 - Secret scanners: gitleaks, trufflehog (filesystem path, synthetic fixture; exit-1-on-hit mapped to success)
 - Metasploit: msf_search, msf_module_info, msf_auxiliary, msf_sessions, msf_exploit, msf_post
@@ -184,6 +188,6 @@ The README status badges are self-hosted SVGs under `badges/`, not shields.io UR
 
 `scripts/gen-badges.ts` is the single source of truth: the release badge reads `package.json` `version`, the tool-count badge reads `TOOL_COUNT` in that script, and segment widths are computed so no SVG geometry is edited by hand.
 
-- **Cut a release:** `npm version <patch|minor|major>` (lockstep with the server - see the version note in the README). The `version` lifecycle script regenerates the badges and stages them into the version commit automatically. Pushing the `vX.Y.Z` tag runs `.github/workflows/release.yml`, which refuses a tag that differs from `package.json`, reruns CI, and creates the GitHub release from that version's CHANGELOG section.
+- **Cut a release:** `npm version <patch|minor|major>` (match the server version exactly). The `version` lifecycle script regenerates the badges and stages them into the version commit automatically. Pushing the `vX.Y.Z` tag runs `.github/workflows/release.yml`, which refuses a tag that differs from `package.json`, reruns CI, and creates the GitHub release from that version's CHANGELOG section.
 - **Change the tool count:** edit `TOOL_COUNT` in `scripts/gen-badges.ts`, then `bun run badges`.
 - **Regenerate on demand:** `bun run badges`.
