@@ -2,10 +2,12 @@
 
 [![License: MIT](badges/license-mit.svg)](LICENSE)
 [![Release](badges/release.svg)](https://github.com/tidynest/raven-nest-client/releases)
-![MCP tools](badges/mcp-tools.svg)
+![MCP tools in the development server](badges/mcp-tools.svg)
 [![Model Context Protocol](badges/mcp-client.svg)](https://modelcontextprotocol.io)
 
 Use Raven Nest from a terminal. The client starts [the server](https://github.com/tidynest/raven-nest-mcp), sends your commands and shows the replies. You do not need an AI model.
+
+The development server has 49 tools. The 0.5.0 image has 46. [Reporting changes](docs/COMMANDS.md#review-a-finding-development-server) require the development server.
 
 ## First run
 

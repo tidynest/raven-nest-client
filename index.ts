@@ -136,11 +136,23 @@ function printToolDetail(tool: ToolDefinition): void {
 
     console.log("  Include every required field. Omit optional fields to use server defaults.");
     console.log('  Write one name=value per field. Quote spaces: title="My review".');
-    console.log("  Use true or false for switches. Object fields need a client that sends JSON objects.\n");
+    console.log("  Use true or false for switches.");
+    if (tool.name === "save_finding" && props.custom_fields) {
+        console.log(`  For configured fields, use custom_fields='{"business_impact":"Delayed review"}'.`);
+    } else if (tool.name === "attach_evidence") {
+        console.log("  Supply either content or source_path. Do not send both.");
+    } else if (tool.name === "generate_report" && props.fail_on) {
+        console.log("  fail_on adds a severity check to the summary. It does not change the exit code.");
+    } else {
+        console.log("  Object fields need a client that sends JSON objects.");
+    }
+    console.log();
     console.log(`  ${c.label}Parameters:${c.reset}`);
     for (const [name, schema] of Object.entries(props)) {
         const s = schema as Record<string, unknown>;
-        const tag = required.has(name) ? `${c.err}required${c.reset}` : `${c.dim}optional${c.reset}`;
+        const fromTemplate = tool.name === "save_finding" && props.template
+            && ["title", "description", "severity"].includes(name);
+        const tag = fromTemplate ? "required without a template" : required.has(name) ? `${c.err}required${c.reset}` : `${c.dim}optional${c.reset}`;
         const type = Array.isArray(s.type) ? s.type.filter(t => t !== "null").join(" or ") : s.type ?? "any";
         console.log(`    ${c.name}${name}${c.reset} (${type}) [${tag}]`);
         if (s.description) {
@@ -173,7 +185,21 @@ export async function runCall(client: McpClient, toolName: string, argTokens: st
     const def       = tools.find(t => t.name === toolName);
     const raw       = parseArgs(argTokens);
     if (toolName === "save_finding" && raw.cvss !== undefined) parseCvss(raw.cvss);
-    const args      = def ? coerceArgs(raw, def) : raw;
+    const args: Record<string, unknown> = def ? coerceArgs(raw, def) : raw;
+    if (toolName === "save_finding" && raw.custom_fields !== undefined) {
+        const hint = `Use custom_fields='{"business_impact":"Delayed review"}' with text values only.`;
+        let fields: unknown;
+        try {
+            fields = JSON.parse(raw.custom_fields);
+        } catch {
+            throw new Error(hint);
+        }
+        if (!fields || typeof fields !== "object" || Array.isArray(fields)
+            || Object.values(fields).some(value => typeof value !== "string")) {
+            throw new Error(hint);
+        }
+        args.custom_fields = fields;
+    }
 
     const t0        = performance.now();
     const result    = await client.callTool(toolName, args);

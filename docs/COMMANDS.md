@@ -75,8 +75,28 @@ Only `list`, `describe` and `call` work as one-shot commands. Use the prompt for
 - Use spaces between fields and no spaces around `=`. Quote a value containing spaces. The prompt accepts single or double quotes.
 - One-shot calls reject fields without `=`. Interactive shortcuts can skip them. Later values replace earlier ones for the same key. A second `=` inside a value stays there.
 - Use digits for numbers. For switches, type `true` or `false`. Use lowercase. The client rejects other spellings instead of silently turning the switch off. Omit an optional field instead of typing `null`.
-- The CLI sends simple values. It cannot turn JSON text into an object such as `http_request.headers`. Use a client with structured inputs for object fields.
-- Avoid secrets in command history. The client inherits your environment. Keep reports and output private.
+- The CLI sends simple values. Only `save_finding` accepts a JSON object in `custom_fields`. For other object fields, use an MCP app with structured inputs.
+
+### Review a finding (development server)
+
+These additions are not in the 0.5.0 image. Check `describe save_finding` for `template` before using them. Use `call` for the extra fields, not the shorter `finding` command.
+
+At the Raven prompt, save a practice note. Copy its ID into the next lines in place of `ID`.
+
+```text
+call save_finding target=demo tool=manual template=missing-security-headers
+call override_severity finding_id=ID severity=info reason="Training example"
+call attach_evidence finding_id=ID name=review.txt content="Reviewed by owner"
+call set_finding_status finding_id=ID status=remediated evidence="Owner confirmed the change"
+call get_finding finding_id=ID
+call generate_report format=html fail_on=high
+```
+
+The report counts only open findings at or above the chosen severity for this check. Read the summary. A reached threshold does not make the CLI exit with an error.
+
+If the server allows `business_impact`, add `custom_fields='{"business_impact":"Delayed review"}'` when saving a new finding. Keep the outer single quotes. Each value inside must be text. The server rejects unknown names. Do not include secrets.
+
+Avoid secrets in command history. The client inherits your environment. Keep reports and output private.
 
 ## Copy a report
 

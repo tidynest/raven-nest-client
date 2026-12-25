@@ -7,7 +7,7 @@ import { describe, test, expect, spyOn } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCall } from "../index";
+import { runCall, tokenize } from "../index";
 import type { McpClient } from "./client/mcp-client";
 import { StdioTransport } from "./client/transport";
 
@@ -19,6 +19,19 @@ function fakeClient(isError: boolean): McpClient {
 }
 
 describe("runCall", () => {
+    test("only save_finding accepts custom fields as a JSON text map", async () => {
+        const client = fakeClient(false);
+        const send = spyOn(client, "callTool");
+        const fields = tokenize(`custom_fields='{"impact":"Delayed review"}'`);
+        await runCall(client, "save_finding", fields);
+        expect(send.mock.calls[0]?.[1]).toEqual({ custom_fields: { impact: "Delayed review" } });
+        await runCall(client, "other", fields);
+        expect(send.mock.calls[1]?.[1]).toEqual({ custom_fields: '{"impact":"Delayed review"}' });
+        for (const bad of ["{", "[]", "null", "42", '{"impact":3}', '{"impact":{}}']) {
+            await expect(runCall(client, "save_finding", [`custom_fields=${bad}`])).rejects.toThrow("custom_fields");
+        }
+        expect(send).toHaveBeenCalledTimes(2);
+    });
     test("an isError result goes to stderr and returns false", async () => {
         const err = spyOn(console, "error").mockImplementation(() => {});
         const out = spyOn(console, "log").mockImplementation(() => {});

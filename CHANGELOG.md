@@ -9,6 +9,9 @@ with server `X.Y.Z`. A client-only fix waits for the next server version.
 
 ## [Unreleased]
 
+### Added
+- `call save_finding` accepts configured text fields as a JSON object. `describe` explains the template, evidence and report rules when the server supports them.
+
 ### Changed
 - A field that takes true or false rejects any other value. Anything but
   `true` used to become false, so `verify=yes` ran with the check off.

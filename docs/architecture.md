@@ -31,7 +31,7 @@
                 |                |
 +---------------------------------------------+
 |             raven-nest-mcp                    |  Rust binary
-|  46 tools, background scans, findings store,  |
+|  49 tools, background scans, findings store,  |
 |  progress notifications, context budget       |
 +---------------------------------------------+
 ```
