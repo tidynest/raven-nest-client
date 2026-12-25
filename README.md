@@ -7,7 +7,7 @@
 
 Use Raven Nest from a terminal. The client starts [the server](https://github.com/tidynest/raven-nest-mcp), sends your commands and shows the replies. You do not need an AI model.
 
-The development server has 49 tools. The 0.5.0 image has 46. [Reporting changes](docs/COMMANDS.md#review-a-finding-development-server) require the development server.
+The development server has 49 tools. The 0.5.1 image has 46. [Reporting changes](docs/COMMANDS.md#review-a-finding-development-server) require the development server.
 
 ## First run
 
@@ -15,7 +15,7 @@ Install [Bun 1.3 or later](https://bun.sh) and start Docker. In this directory, 
 
 ```sh
 bun install --frozen-lockfile
-export RAVEN_SERVER="docker run --rm -i --init -v raven-nest-data:/var/lib/raven-nest ghcr.io/tidynest/raven-nest-mcp:0.5.0"
+export RAVEN_SERVER="docker run --rm -i --init -v raven-nest-data:/var/lib/raven-nest ghcr.io/tidynest/raven-nest-mcp:0.5.1"
 bun run index.ts list
 ```
 

@@ -9,7 +9,15 @@ with server `X.Y.Z`. A client-only fix waits for the next server version.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-25
+
+Tracks raven-nest-mcp 0.5.1. Two new chain commands, `web` and `smb`, run a
+fixed sequence of tools against a target with no model in the loop. `call
+save_finding` takes the extra text fields the server offers, and several
+one-shot and Docker exit bugs are fixed. Tool count unchanged at 46.
+
 ### Added
+- `web` and `smb` run a fixed sequence of tools against one target in a single command. `web` fingerprints with whatweb, crawls with katana and runs a nuclei scan; `smb` enumerates with enum4linux_ng and, with a login, runs one read-only netexec action. No model drives the chain.
 - `call save_finding` accepts configured text fields as a JSON object. `describe` explains the template, evidence and report rules when the server supports them.
 
 ### Changed

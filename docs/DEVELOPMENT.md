@@ -7,7 +7,7 @@
 **Integration tests** need a server. Use a disposable data directory. Tests can create or delete records. If you have a local server, set `RAVEN_SERVER` to its absolute path. Otherwise use this isolated Docker setup. It does not mount your data volume.
 
 ```sh
-export RAVEN_SERVER="docker run --network none --rm -i --init ghcr.io/tidynest/raven-nest-mcp:0.5.0"
+export RAVEN_SERVER="docker run --network none --rm -i --init ghcr.io/tidynest/raven-nest-mcp:0.5.1"
 ```
 
 Run the checks from the client directory:
