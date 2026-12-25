@@ -1,6 +1,6 @@
 # Terminal commands
 
-[Home](../README.md) · [Setup](SETUP.md) · [One command](#one-command) · [Interactive session](#interactive-session) · [When the server refuses or asks](#when-the-server-refuses-or-asks) · [Field rules](#field-rules) · [Copy a report](#copy-a-report)
+[Home](../README.md) · [Setup](SETUP.md) · [One command](#one-command) · [Interactive session](#interactive-session) · [Chain several tools](#chain-several-tools) · [When the server refuses or asks](#when-the-server-refuses-or-asks) · [Field rules](#field-rules) · [Copy a report](#copy-a-report)
 
 ## One command
 
@@ -58,11 +58,23 @@ An engagement groups findings, reports and saved host information. It does not c
 | `scan cancel ID` | Stop a running job. Check its status afterwards. |
 | `scan launch TOOL TARGET` | Start a scan in the background, for example `scan launch nmap 127.0.0.1`. TOOL is nmap, nuclei, nikto, whatweb, testssl.sh, feroxbuster, sqlmap or masscan. Add `timeout_secs=300` at the end to stop it after 300 seconds. |
 | `recon TARGET` | Run nmap on one host, then whatweb on each web server it finds, for example `recon 127.0.0.1`. Use an IP address or host name, without `http://`. |
+| `web TARGET` | Fingerprint, crawl, then scan one web target: whatweb, then katana, then nuclei. Try `web 127.0.0.1`. |
+| `smb TARGET` | Enumerate SMB, then a read-only netexec check when you add `user=` and `pass=` or `hash=`. Try `smb 127.0.0.1`. |
 | `quit` | Stop the server. Finish background work first. A volume saves files, not running processes. |
 
-`scan launch` and `recon` contact the target. Only scan systems you own or have written permission to test.
+`scan launch`, `recon`, `web` and `smb` contact the target. Only scan systems you own or have written permission to test.
 
 Only `list`, `describe` and `call` work as one-shot commands. Use the prompt for shortcuts.
+
+## Chain several tools
+
+`recon`, `web` and `smb` run a fixed sequence of tools against one target. You trigger each one, and the client runs the stages in order and prints each result. No model drives this loop, so a chain spends no model context. On a small local model, that is the point: run the sweep here, save the findings, then let the model reason over the saved findings instead of driving each tool itself.
+
+- `recon TARGET`: nmap service scan, then whatweb on each web port it finds.
+- `web TARGET`: whatweb, then katana, then nuclei. A bare host becomes `http://host`.
+- `smb TARGET`: enum4linux_ng, then one read-only netexec check when you add `user=` and `pass=` or `hash=`. netexec stays off until the server enables it.
+
+Each stage is one tool call, so the server's output caps and, when set, its budget tracker apply to every stage. Keep the server's `context_budget` at 0 for these chains, or expect a long run to stop partway when the budget floor is reached. Save findings between steps, and only scan systems you own or have written permission to test.
 
 ## When the server refuses or asks
 

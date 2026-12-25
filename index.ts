@@ -11,6 +11,8 @@ import { handleScanCommand } from "./src/commands/scan";
 import { handleFindingCommand, parseArgs, parseCvss } from "./src/commands/finding";
 import { handleEngagementCommand } from "./src/commands/engagement";
 import { handleReconCommand } from "./src/commands/recon";
+import { handleWebCommand } from "./src/commands/web";
+import { handleSmbCommand } from "./src/commands/smb";
 import type { ToolDefinition } from "./src/types";
 import type { Confirm } from "./src/client/elicitation";
 import { SERVER_BIN } from "./src/config";
@@ -343,7 +345,7 @@ async function repl() {
         const { tools } = await client.listTools();
         // Seed the active engagement so the prompt can show it (best-effort).
         let active = await helpers.activeEngagement().catch(() => undefined);
-        const commands = ["list", "call", "describe", "scan", "scans", "finding", "findings", "engagement", "engagements", "report", "recon", "help", "quit"];
+        const commands = ["list", "call", "describe", "scan", "scans", "finding", "findings", "engagement", "engagements", "report", "recon", "web", "smb", "help", "quit"];
 
         // Set up readline with tab completion and in-session history
         rl = createInterface({
@@ -439,6 +441,16 @@ async function repl() {
                         await handleReconCommand(helpers, parts, c);
                         break;
 
+                    // Web workflow - whatweb, then katana, then nuclei
+                    case "web":
+                        await handleWebCommand(helpers, parts, c);
+                        break;
+
+                    // SMB/AD workflow - enum4linux_ng, then read-only netexec
+                    case "smb":
+                        await handleSmbCommand(helpers, parts, c);
+                        break;
+
                     // Report generation - optional title=... and format=... args
                     case "report": {
                         const a = parseArgs(parts.slice(1));
@@ -472,6 +484,8 @@ async function repl() {
                         console.log(`  scan cancel ID             Ask the server to stop a running job.`);
                         console.log(`  scan launch TOOL TARGET    Start a scan. Try scan launch nmap 127.0.0.1.`);
                         console.log(`  recon TARGET               Find services, then identify web servers. Try recon 127.0.0.1.`);
+                        console.log(`  web TARGET                 Fingerprint, crawl, then scan a web target. Try web 127.0.0.1.`);
+                        console.log(`  smb TARGET                 Enumerate SMB, then read-only checks with user=/pass=. Try smb 127.0.0.1.`);
                         console.log(`  Only scan systems you own or have written permission to test.\n`);
                         console.log(`${c.label}Session${c.reset}`);
                         console.log(`  help                       Show this list. Tab completes commands and tool names.`);
