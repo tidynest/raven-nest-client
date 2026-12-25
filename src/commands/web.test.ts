@@ -17,7 +17,13 @@ describe("web sweep helpers", () => {
         expect(toWebUrl("HTTPS://EXAMPLE.COM")).toBe("HTTPS://EXAMPLE.COM");
     });
 
-    test("severity floor is one value nuclei accepts", () => {
-        expect(["", "info", "low", "medium", "high", "critical"]).toContain(nucleiSeverity());
+    test("severity is a comma list of levels nuclei accepts", () => {
+        const valid = new Set(["info", "low", "medium", "high", "critical"]);
+        const sev = nucleiSeverity();
+        if (sev !== "") {
+            for (const level of sev.split(",")) {
+                expect(valid.has(level.trim())).toBe(true);
+            }
+        }
     });
 });

@@ -14,14 +14,13 @@ export function toWebUrl(input: string): string {
 }
 
 // ── The one decision worth tuning yourself ──────────────────────────────────
-/** The nuclei severity floor for the sweep. Default "high" keeps output small,
- *  which matters against a server with a context budget set: a noisy stage
- *  eats the budget the later stages need. Return "medium" for a middle ground,
- *  or "" to scan every severity, when you have the budget for it.
- *
- *  TODO(you): set this to the severity your engagements act on. */
+/** The nuclei severities the sweep reports. The server passes these straight
+ *  to nuclei's `-severity`, which takes a comma list, so give one level or
+ *  several. Default "high,critical" is what most engagements act on first and
+ *  keeps the output small. Widen it to "medium,high,critical" for more, or
+ *  return "" to scan every severity. */
 export function nucleiSeverity(): string {
-    return "high";
+    return "high,critical";
 }
 
 /** Run the web pipeline against a single target.

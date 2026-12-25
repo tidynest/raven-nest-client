@@ -28,11 +28,10 @@ export function parseSmbCreds(parts: string[]): SmbCreds {
 
 // ── The one decision worth tuning yourself ──────────────────────────────────
 /** The read-only netexec action for the credentialed stage. Default "shares"
- *  lists what the login can read. Other read-only choices: "users", "groups",
- *  "pass-pol", "sessions", "loggedon", "disks", or "auth" to only confirm the
- *  login. netexec refuses anything that executes a command or module.
- *
- *  TODO(you): pick the action your internal tests start from. */
+ *  lists what the login can read, the natural first step once a login works.
+ *  Other read-only choices: "users", "groups", "pass-pol", "sessions",
+ *  "loggedon", "disks", or "auth" to only confirm the login. netexec refuses
+ *  anything that executes a command or module. */
 export function netexecAction(): string {
     return "shares";
 }
