@@ -22,7 +22,10 @@ export async function handleScanCommand(
             // Requires both a tool name and a target
             const target = parts[3];
             if (!arg || !target) {
-                console.log(`${c.label}Usage:${c.reset} scan launch <tool> <target> [timeout_secs=N]`);
+                console.log(`${c.label}Usage:${c.reset} scan launch TOOL TARGET. Try scan launch nmap 127.0.0.1.
+  TOOL: nmap, nuclei, nikto, whatweb, testssl.sh, feroxbuster, sqlmap or masscan.
+  TARGET: an IP address, a host name or a web address you may test.
+  Add timeout_secs=300 at the end to stop the scan after 300 seconds.`);
                 return;
             }
             // Check remaining args for an optional timeout override
@@ -37,7 +40,7 @@ export async function handleScanCommand(
         }
         case "status":
             if (!arg) {
-                console.log(`${c.label}Usage:${c.reset} scan status <scan_id>`);
+                console.log(`${c.label}Usage:${c.reset} scan status ID. Copy the ID from scans.`);
                 return;
             }
             console.log(await helpers.getScanStatus(arg));
@@ -45,7 +48,7 @@ export async function handleScanCommand(
 
         case "results": {
             if (!arg) {
-                console.log(`${c.label}Usage:${c.reset} scan results <scan_id> [offset=N] [limit=N]`);
+                console.log(`${c.label}Usage:${c.reset} scan results ID. Copy the ID from scans. Add offset=0 or limit=20, or both.`);
                 return;
             }
             // Parse optional pagination arguments from remaining tokens
@@ -62,7 +65,7 @@ export async function handleScanCommand(
 
         case "cancel":
             if (!arg) {
-                console.log(`${c.label}Usage:${c.reset} scan cancel <scan_id>`);
+                console.log(`${c.label}Usage:${c.reset} scan cancel ID. Copy the ID from scans.`);
                 return;
             }
             console.log(await helpers.cancelScan(arg));
@@ -74,7 +77,7 @@ export async function handleScanCommand(
 
         default:
             // No recognised subcommand - show usage hint
-            console.log(`${c.label}Usage:${c.reset} scan <launch|status|results|cancel|list>`);
+            console.log(`${c.label}Usage:${c.reset} scan list shows IDs. Use one of these forms:\n  scan status ID\n  scan results ID\n  scan cancel ID\n  scan launch TOOL TARGET`);
     }
 }
 

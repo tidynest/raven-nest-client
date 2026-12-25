@@ -25,5 +25,5 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx tsc --noEmit
       # Only the tests that need neither raven-server nor Docker. The
-      # integration and end-to-end suites stay local, see README "Tests".
-      - run: bun test src/config.test.ts src/client/progress.test.ts src/client/protocol.test.ts src/client/elicitation.test.ts src/run-call.test.ts scripts
+      # integration and end-to-end suites stay local, see docs/DEVELOPMENT.md.
+      - run: bun test src/config.test.ts src/client/progress.test.ts src/client/protocol.test.ts src/client/elicitation.test.ts src/run-call.test.ts src/cli-errors.test.ts scripts
