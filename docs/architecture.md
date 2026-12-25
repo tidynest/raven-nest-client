@@ -22,7 +22,7 @@
 +---------------------------------------------+
 |              StdioTransport                   |  src/client/transport.ts
 |  spawn process, JSON-RPC over stdin/stdout,   |
-|  request timeouts, inherited stderr,            |
+|  request timeouts, inherited stderr,          |
 |  notification dispatch, config env injection  |
 +---------------------------------------------+
                 |                |
