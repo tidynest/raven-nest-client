@@ -37,3 +37,9 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # Claude Code local config
 .claude/
 CLAUDE.md
+
+# git worktrees created under the repo
+.worktrees/
+
+# machine-specific notes (the tracked docs stay general)
+docs/*.local.md
