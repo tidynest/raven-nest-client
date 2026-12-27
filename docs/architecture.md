@@ -4,8 +4,8 @@
 
 ```
 +---------------------------------------------+
-|                  CLI / REPL                   |  index.ts
-|  parse args, dispatch commands, tab complete  |  src/commands/{scan,finding,engagement,recon}.ts
+|                  CLI / REPL                   |  index.ts, src/cli-errors.ts (fix hints)
+|  parse args, dispatch commands, tab complete  |  src/commands/{scan,finding,engagement,recon,web,smb,chain}.ts
 +---------------------------------------------+
                       |
 +---------------------------------------------+
@@ -40,6 +40,10 @@ Each layer depends only on the one directly below it. Users who want raw MCP acc
 
 **Cross-cutting:** `src/config.ts` exports `SERVER_BIN` (a binary **path or a full launch command**, e.g. `docker run … <image>`) and `SERVER_CONFIG` (derived from the binary location for a local binary; `undefined` for a wrapper command). Both are env-overridable (`RAVEN_SERVER`, `RAVEN_CONFIG`). For a local binary the transport injects `RAVEN_CONFIG` into the spawned server's environment so it finds its config regardless of the client's CWD; for a Docker/wrapper command the server resolves its own config inside the container.
 
+**Failure messages.** `src/cli-errors.ts` maps any error text to a short "How to fix" line. Every failure path, a bad connection, a refused tool, a missing field, prints the server's message and then that hint, so no failure is ever a bare error.
+
+**Output streams.** The tool's own result is the only thing on standard output. The connection banner, progress ticks and the timing line go to standard error, so a piped `call TOOL > out` captures just the result. The client also starts the server with a quiet `RUST_LOG` (`warn,rmcp::service=error`) unless the environment already sets one, keeping the server's info-level chatter out of the way.
+
 ## Data flow: tool call
 
 ```
@@ -62,7 +66,7 @@ StdioTransport.request()
   4. Stores {resolve, reject, timer} in pending Map
      |
      v (async)
-readLoop() reads stdout chunks      (server stderr is inherited to the terminal)
+readLoop() reads stdout chunks      (server stderr is inherited; client sets a quiet RUST_LOG)
   -> splits on newlines
   -> JSON.parse each line
   -> if no id: dispatch to notification handler
@@ -72,7 +76,7 @@ readLoop() reads stdout chunks      (server stderr is inherited to the terminal)
 McpClient.unwrap() extracts result or throws on error
      |
      v
-REPL prints result.content[0].text + elapsed time
+REPL prints result.content[0].text to stdout; elapsed time to stderr
 ```
 
 ## Data flow: progress notification
@@ -154,7 +158,7 @@ Design choices:
 |---------|-----------|
 | Request timeouts | `setTimeout` per request, 610s default (the server's 600s tool timeout plus a margin), reset by progress notifications, cleared on response or stop; on expiry the server is sent `notifications/cancelled` |
 | Progress-based timeout reset | `resetPendingTimers()` restarts all pending timers when progress notifications arrive |
-| Server stderr | `stderr: "inherit"` - server diagnostics pass straight to the client's terminal; the kernel drains the pipe so a chatty tool can't block |
+| Server stderr | `stderr: "inherit"` - server diagnostics pass straight to the client's terminal; the kernel drains the pipe so a chatty tool can't block; the client sets `RUST_LOG=warn,rmcp::service=error` by default, and an explicit `RUST_LOG` overrides it |
 | Notification dispatch | Callback registered via `onNotification()`, dispatched with optional chaining |
 | Tool list caching | `cachedTools: T[] \| null` in McpClient, null = not fetched, cleared on disconnect |
 | Config injection | `RAVEN_CONFIG` env var passed to spawned server via `Bun.spawn({ env })`, only when the user set it or the guessed file exists |

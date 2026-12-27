@@ -58,3 +58,4 @@ Run `bun run compile` in the client folder. Copy `raven-nest-client` to a compat
 - **Missing findings:** use the same volume and select the same engagement. A new process does not remember the previous selection.
 - **No report on your computer:** the path belongs to the server. See [copy a report](COMMANDS.md#copy-a-report).
 - **Unreadable colours:** add `--no-color` or set `export NO_COLOR=1`. Use `unset NO_COLOR` to restore colours.
+- **Server logs are hidden:** The client runs the server quietly by default, so only warnings and errors show. Set `export RUST_LOG=info` for its full startup and per-request logs, or a module filter such as `RUST_LOG=raven_server=debug`. For a Docker server, put `-e RUST_LOG=info` inside the `RAVEN_SERVER` command instead, because variables on your computer do not reach the container.
