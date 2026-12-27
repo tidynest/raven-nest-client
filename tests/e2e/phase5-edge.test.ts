@@ -36,7 +36,7 @@ describe("Phase 5: Edge Cases", () => {
 
     // -- Test 5b: CLI piping cleanliness --
 
-    test("5b: CLI piping cleanliness - connection messages location", async () => {
+    test("5b: CLI piping keeps diagnostics on stderr, tool output on stdout", async () => {
         const proc = Bun.spawn(
             ["bun", "run", "index.ts", "call", "ping_target", "target=127.0.0.1", "count=1"],
             {
@@ -50,17 +50,15 @@ describe("Phase 5: Edge Cases", () => {
         const stderr = await new Response(proc.stderr).text();
         await proc.exited;
 
-        // Document where connection messages land
-        const connectInStdout = stdout.includes("Connecting") || stdout.includes("Connected:");
-        const connectInStderr = stderr.includes("Connecting") || stderr.includes("Connected:");
+        // The connect banner and timing are diagnostics. They must land on
+        // stderr so a piped `call TOOL > out` captures only the tool's output.
+        expect(stdout).not.toContain("Connecting");
+        expect(stdout).not.toContain("Connected:");
+        expect(stdout).not.toContain("Protocol:");
+        expect(stdout).not.toContain("completed in");
+        expect(stderr).toContain("Connected:");
 
-        console.log(`[5b] Connection messages in stdout: ${connectInStdout}`);
-        console.log(`[5b] Connection messages in stderr: ${connectInStderr}`);
-        if (connectInStdout) {
-            console.log("[5b] Known limitation: connect() uses console.log, not console.error");
-        }
-
-        // Tool output should be in stdout regardless
+        // The tool's own output is the only thing that reaches stdout.
         expect(stdout).toContain("127.0.0.1");
     }, 30_000);
 

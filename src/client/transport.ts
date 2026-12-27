@@ -80,6 +80,14 @@ export class StdioTransport {
         const env: Record<string, string | undefined> = { ...process.env };
         if (SERVER_CONFIG) env.RAVEN_CONFIG = SERVER_CONFIG;
 
+        // Quiet the server's own logs by default so results are readable. The
+        // server logs at info unless RUST_LOG says otherwise (tracing EnvFilter),
+        // which buries each result under startup and per-request lines. warn keeps
+        // genuine warnings and errors; rmcp::service=error drops the framework's
+        // duplicate of each tool error the client already prints with a fix hint.
+        // An explicit RUST_LOG wins, so RUST_LOG=info turns the full logs back on.
+        if (env.RUST_LOG === undefined) env.RUST_LOG = "warn,rmcp::service=error";
+
         this.proc = Bun.spawn(argv, {
             stdin: "pipe",     // we write JSON-RPC requests here
             stdout: "pipe",    // server writes JSON-RPC responses here
