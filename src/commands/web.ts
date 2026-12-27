@@ -5,6 +5,7 @@
 // chains them, and one failing stage never aborts the rest.
 
 import type { RavenHelpers } from "../client/helpers";
+import { printStage } from "./chain";
 
 /** Turn a bare host or IP into an http(s) URL. An explicit scheme is kept; a
  *  bare host defaults to http://, the same assumption recon makes for a web
@@ -41,32 +42,20 @@ export async function handleWebCommand(
 
     // Stage 1 - fingerprint the technology behind the site.
     console.log(`${c.label}[web]${c.reset} whatweb ${url}`);
-    try {
-        console.log(await helpers.callText("run_whatweb", { target: url }));
-    } catch (err) {
-        console.log(`${c.err}whatweb failed:${c.reset} ${(err as Error).message}`);
-    }
+    await printStage(helpers, c, "whatweb", "run_whatweb", { target: url });
 
     // Stage 2 - crawl for endpoints. The list is for you to read: pick the
     // pages that take input and test them by hand with http_request, dalfox or
     // sqlmap. The nuclei stage below scans the host, not this list.
     console.log(`\n${c.label}[web]${c.reset} katana ${url}`);
-    try {
-        console.log(await helpers.callText("run_katana", { target: url }));
-    } catch (err) {
-        console.log(`${c.err}katana failed:${c.reset} ${(err as Error).message}`);
-    }
+    await printStage(helpers, c, "katana", "run_katana", { target: url });
 
     // Stage 3 - template scan at the chosen severity floor.
     const sev = nucleiSeverity();
     console.log(`\n${c.label}[web]${c.reset} nuclei ${url}${sev ? ` (${sev})` : ""}`);
-    try {
-        const args: Record<string, unknown> = { target: url };
-        if (sev) args.severity = sev;
-        console.log(await helpers.callText("run_nuclei", args));
-    } catch (err) {
-        console.log(`${c.err}nuclei failed:${c.reset} ${(err as Error).message}`);
-    }
+    const nucleiArgs: Record<string, unknown> = { target: url };
+    if (sev) nucleiArgs.severity = sev;
+    await printStage(helpers, c, "nuclei", "run_nuclei", nucleiArgs);
 
     console.log(`\n${c.ok}[web] done.${c.reset} Save findings before you pivot.`);
 }
