@@ -25,7 +25,7 @@ For scripts, check the exit status before using the output:
 - `1`: connection failure, unknown tool, invalid typed value or failed tool call.
 - `2`: invalid command syntax, such as a missing tool name or a field without `=`.
 
-The output includes connection messages and timing. Do not treat it as a JSON document. A closed server connection ends pending requests immediately.
+Diagnostics go to standard error. The connection banner, progress and timing all land there, so standard output carries only the tool's own result. That means `bun run index.ts call TOOL > out.txt` captures just the result. The result is plain text, sometimes with a trailing budget line from the server, not a JSON document. A closed server connection ends pending requests immediately.
 
 ## Interactive session
 

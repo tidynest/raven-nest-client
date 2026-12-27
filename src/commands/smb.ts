@@ -5,6 +5,7 @@
 // by default, so stage 2 fails cleanly until it is enabled.
 
 import type { RavenHelpers } from "../client/helpers";
+import { printStage } from "./chain";
 
 /** A login pulled from the command line: a username plus a password or hash. */
 export interface SmbCreds { username?: string; password?: string; hash?: string; }
@@ -45,19 +46,16 @@ export async function handleSmbCommand(
 ): Promise<void> {
     const target = parts[1];
     if (!target) {
-        console.log(`${c.label}Usage:${c.reset} smb TARGET [user=NAME pass=SECRET | hash=NTLM]. Try smb 127.0.0.1.
+        console.log(`${c.label}Usage:${c.reset} smb TARGET. Try smb 127.0.0.1.
   TARGET: one host or IP you may test, not a range.
-  With a login, it adds one read-only netexec check. netexec is off until the server enables it.`);
+  To add a read-only login check, append user=NAME pass=SECRET, or user=NAME hash=NTLM.
+  That check uses netexec, which runs only when the server enables it.`);
         return;
     }
 
     // Stage 1 - anonymous enumeration of shares, users, groups and policy.
     console.log(`${c.label}[smb]${c.reset} enum4linux_ng ${target}`);
-    try {
-        console.log(await helpers.callText("run_enum4linux_ng", { target }));
-    } catch (err) {
-        console.log(`${c.err}enum4linux_ng failed:${c.reset} ${(err as Error).message}`);
-    }
+    await printStage(helpers, c, "enum4linux_ng", "run_enum4linux_ng", { target });
 
     // Stage 2 - credentialed and read-only, only when a login is given. No
     // login means we stop here by design, not by failure.
@@ -68,14 +66,10 @@ export async function handleSmbCommand(
     }
     const action = netexecAction();
     console.log(`\n${c.label}[smb]${c.reset} netexec ${target} smb ${action} (read-only, as ${username})`);
-    try {
-        const args: Record<string, unknown> = { protocol: "smb", target, username, action };
-        if (password) args.password = password;
-        else if (hash) args.hash = hash;
-        console.log(await helpers.callText("run_netexec", args));
-    } catch (err) {
-        console.log(`${c.err}netexec failed:${c.reset} ${(err as Error).message}`);
-    }
+    const nxcArgs: Record<string, unknown> = { protocol: "smb", target, username, action };
+    if (password) nxcArgs.password = password;
+    else if (hash) nxcArgs.hash = hash;
+    await printStage(helpers, c, "netexec", "run_netexec", nxcArgs);
 
     console.log(`\n${c.ok}[smb] done.${c.reset} Save findings before you pivot.`);
 }

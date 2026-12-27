@@ -6,6 +6,7 @@
 // filters between stages.
 
 import type { RavenHelpers } from "../client/helpers";
+import { printStage, stageText } from "./chain";
 
 /** A port nmap reported open, with its detected service name (may be ""). */
 export interface OpenPort { port: number; service: string; }
@@ -61,18 +62,11 @@ export async function handleReconCommand(
         return;
     }
 
-    // Stage 1 - discover ports. scan_type "service" so we get service names
-    // for the filter below.
+    // Stage 1 - discover ports. scan_type "service" so we get service names for
+    // the filter below. A failed scan leaves no ports to follow up, so stop.
     console.log(`${c.label}[recon]${c.reset} nmap ${target} (service scan)…`);
-    // A failed scan throws (callText checks isError). Report it and stop:
-    // there are no ports to follow up.
-    let nmapText: string;
-    try {
-        nmapText = await helpers.callText("run_nmap", { target, scan_type: "service" });
-    } catch (err) {
-        console.log(`${c.err}nmap failed:${c.reset} ${(err as Error).message}`);
-        return;
-    }
+    const nmapText = await stageText(helpers, c, "nmap", "run_nmap", { target, scan_type: "service" });
+    if (nmapText === null) return;
     console.log(nmapText);
 
     const open = parseOpenPorts(nmapText);
@@ -86,16 +80,12 @@ export async function handleReconCommand(
         return;
     }
 
-    // Stage 2 - fingerprint each web port with whatweb. One tool failing must
-    // not abort the rest of the sweep.
+    // Stage 2 - fingerprint each web port with whatweb. printStage keeps the
+    // sweep going when one port fails.
     for (const p of web) {
         const url = `${isTls(p) ? "https" : "http"}://${target}:${p.port}`;
         console.log(`\n${c.label}[recon]${c.reset} whatweb ${url}`);
-        try {
-            console.log(await helpers.callText("run_whatweb", { target: url }));
-        } catch (err) {
-            console.log(`${c.err}whatweb failed:${c.reset} ${(err as Error).message}`);
-        }
+        await printStage(helpers, c, "whatweb", "run_whatweb", { target: url });
     }
     console.log(`\n${c.ok}[recon] done.${c.reset} ${web.length} web port(s) fingerprinted.`);
 }

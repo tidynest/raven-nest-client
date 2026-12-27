@@ -23,7 +23,8 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-      - run: bunx tsc --noEmit
-      # Only the tests that need neither raven-server nor Docker. The
+      - run: bun run typecheck
+      # test:ci is the set that needs neither raven-server nor Docker, defined
+      # once in package.json so this job and `bun run check` stay identical. The
       # integration and end-to-end suites stay local, see docs/DEVELOPMENT.md.
-      - run: bun test src/config.test.ts src/client/progress.test.ts src/client/protocol.test.ts src/client/elicitation.test.ts src/run-call.test.ts src/cli-errors.test.ts scripts
+      - run: bun run test:ci

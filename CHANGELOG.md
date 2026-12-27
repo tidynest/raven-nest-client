@@ -9,6 +9,22 @@ with server `X.Y.Z`. A client-only fix waits for the next server version.
 
 ## [Unreleased]
 
+Client-side improvements, released with the next server version in lockstep.
+Tool count unchanged at 46 (49 on the development server).
+
+### Added
+- Every failure now prints a "How to fix" line after the error. The hint is chosen by the words in the message, not a fixed tool list, so it keeps working as the server grows tools. It covers an unknown tool, an out-of-scope target, a disabled tool, a missing or unknown field, a bad value, a timeout, a path the server cannot read, and a connection that never started. Lives in `src/cli-errors.ts`, covered by `src/cli-errors.test.ts`.
+- `bun run check` runs the type check and the server-free tests, the same set CI runs. `bun run typecheck` runs the type check on its own.
+- `.env.example` documents every setting the client reads: `RAVEN_SERVER`, `RAVEN_CONFIG`, `RUST_LOG` and `NO_COLOR`.
+
+### Changed
+- Standard output now carries only the tool's own result. The connection banner, progress and timing moved to standard error, so `call TOOL > out` captures just the result.
+- The client starts the server quietly by default (`RUST_LOG=warn,rmcp::service=error`), so a result is no longer buried under startup and per-request logs. An explicit `RUST_LOG` still wins; set `RUST_LOG=info` for the full logs.
+- The `recon`, `web` and `smb` chains share one stage runner, so a failed stage prints the same error and fix hint in all three.
+
+### Fixed
+- The interactive prompt hung at end of input, whether from a piped command list or Ctrl-D, and left the server running. It now exits cleanly when stdin closes.
+
 ## [0.5.1] - 2026-12-25
 
 Tracks raven-nest-mcp 0.5.1. Two new chain commands, `web` and `smb`, run a

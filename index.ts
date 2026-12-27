@@ -1,7 +1,8 @@
 // index.ts
-// CLI entry point - connects to the Rust MCP server and dispatches
-// subcommands or starts an interactive REPL with tab completion.
-// Run: bun run index.ts [list | call <tool> [key=value ...] | describe <tool>]
+// CLI entry point. Connects to the Rust MCP server and either runs one
+// subcommand (list, describe, call) or opens an interactive prompt with tab
+// completion. Every failure prints a "How to fix" line, see src/cli-errors.ts.
+// Run: bun run index.ts [list | describe TOOL | call TOOL name=value ...]
 // Flags: --version, --help, --no-color
 
 import { createInterface } from "readline";
@@ -13,6 +14,7 @@ import { handleEngagementCommand } from "./src/commands/engagement";
 import { handleReconCommand } from "./src/commands/recon";
 import { handleWebCommand } from "./src/commands/web";
 import { handleSmbCommand } from "./src/commands/smb";
+import { fixHint, type Phase } from "./src/cli-errors";
 import type { ToolDefinition } from "./src/types";
 import type { Confirm } from "./src/client/elicitation";
 import { SERVER_BIN } from "./src/config";
@@ -32,6 +34,21 @@ const c = {
     prompt: ansi("\x1b[35m"),     // magenta - REPL prompt
     reset:  ansi("\x1b[0m"),      // reset all styles
 } as const;
+
+/** Print a failure and the one line that says how to fix it. `phase` chooses
+ *  the right hint: a connection problem and a tool error need different
+ *  advice. Used by every catch block so no failure is ever a bare message. */
+function printFailure(label: string, message: string, phase: Phase): void {
+    console.error(`${c.err}${label}${c.reset} ${message}`);
+    console.error(`${c.label}How to fix:${c.reset} ${fixHint(message, phase)}`);
+}
+
+/** Build a client whose progress ticks go to stderr, so they never mix into a
+ *  piped tool result. `confirm` answers the server's approval prompts, or is
+ *  undefined when stdin is not a terminal and nobody can answer. */
+function makeClient(confirm: Confirm | undefined): McpClient {
+    return new McpClient(SERVER_BIN, msg => console.error(`${c.dim}[progress] ${msg}${c.reset}`), undefined, confirm);
+}
 
 /** Tokenize a REPL input line respecting quoted strings.
  *  Handles double and single quotes so multi-word values survive intact
@@ -109,21 +126,77 @@ export function coerceArgs(
     return result;
 }
 
-/** Print a compact summary of all available tools: name, truncated
- *  description, and required parameters. */
+// Display groups for `list`, shown in this order. A tool lands in a group by a
+// substring of its name, so a tool the server adds later still appears (under
+// "Other" until it is sorted here). This is for reading only; the server stays
+// the source of truth for what the tools are.
+const GROUP_ORDER = [
+    "Connectivity", "Scanning tools", "Background scans", "Discovery tracking",
+    "Findings and reports", "Engagements", "Metasploit", "Other",
+] as const;
+
+/** The display group for one tool name. */
+function toolGroup(name: string): string {
+    if (name.startsWith("msf_"))                        return "Metasploit";
+    if (name === "ping_target" || name === "http_request") return "Connectivity";
+    if (/finding|report|evidence/.test(name))           return "Findings and reports";
+    if (name.includes("engagement"))                    return "Engagements";
+    if (name.includes("target") || name === "diff_scans") return "Discovery tracking";
+    if (name.startsWith("run_"))                        return "Scanning tools";
+    if (name.includes("scan"))                          return "Background scans";
+    return "Other";
+}
+
+// Example values for the `describe` example line, keyed by field name (not by
+// tool), so one small map serves every tool. A field with no entry shows VALUE.
+const EXAMPLE_VALUES: Record<string, string> = {
+    target: "127.0.0.1", url: "http://127.0.0.1", host: "127.0.0.1", ports: "80,443",
+    scan_id: "SCAN_ID", finding_id: "FINDING_ID", scan_id_a: "SCAN_A", scan_id_b: "SCAN_B",
+    session_id: "1", name: "demo", tool: "nmap", title: "Weak-TLS", severity: "medium",
+    description: "Details", service: "ssh", protocol: "smb", username: "guest",
+    query: "type:exploit", module: "exploit/path", path: "/output-dir/folder",
+    hash_file: "/output-dir/hashes.txt", userlist: "/usr/share/wordlists/users.txt",
+    passlist: "/usr/share/wordlists/pass.txt",
+};
+
+/** A copy-and-edit example built from the tool's required fields. Because it
+ *  reads the schema, it names each tool's real fields: run_sqlmap shows url,
+ *  run_gitleaks shows path, run_john shows hash_file, not a generic target. */
+function exampleFor(tool: ToolDefinition): string {
+    const fields = (tool.inputSchema.required ?? []).map(f => `${f}=${EXAMPLE_VALUES[f] ?? "VALUE"}`);
+    return `call ${tool.name}${fields.length ? " " + fields.join(" ") : ""}`;
+}
+
+/** Print all tools, grouped and one line each: name then its first sentence.
+ *  describe shows the fields; this is the map of what the server offers. */
 function printToolList(tools: ToolDefinition[]): void {
-    console.log(`${tools.length} tools registered. Some need separate software or permission.`);
-    console.log("Use describe followed by a tool name to check its fields.\n");
+    console.log(`${tools.length} tools on this server, grouped below. A few need extra`);
+    console.log(`software or a config switch on the server; describe and the docs say which.`);
+    console.log(`Run ${c.name}describe NAME${c.reset} for a tool's fields and an example, then ${c.name}call NAME${c.reset}.\n`);
+
+    const byGroup = new Map<string, ToolDefinition[]>();
     for (const tool of tools) {
-        const params = tool.inputSchema.required?.join(", ") || "none";
-        console.log(`  ${c.name}${tool.name}${c.reset}`);
-        console.log(`    ${c.dim}${tool.description.slice(0, 80)}${c.reset}`);
-        console.log(`    ${c.label}required:${c.reset} ${params}\n`);
+        const group = toolGroup(tool.name);
+        let list = byGroup.get(group);
+        if (!list) { list = []; byGroup.set(group, list); }
+        list.push(tool);
+    }
+    for (const group of GROUP_ORDER) {
+        const items = byGroup.get(group);
+        if (!items) continue;
+        console.log(`${c.label}${group}${c.reset}`);
+        for (const tool of items) {
+            const first = (tool.description.split(/[.\n]/)[0] ?? "").trim();
+            const summary = first.length > 72 ? first.slice(0, 71) + "…" : first;
+            const pad = " ".repeat(Math.max(1, 22 - tool.name.length));
+            console.log(`  ${c.name}${tool.name}${c.reset}${pad}${c.dim}${summary}${c.reset}`);
+        }
+        console.log();
     }
 }
 
-/** Print detailed information about a single tool, including all
- *  parameters with their types, requirement status, and descriptions. */
+/** Print one tool in full: description, how to pass fields, a ready example,
+ *  and every parameter with its type and whether it is required. */
 function printToolDetail(tool: ToolDefinition): void {
     console.log(`\n  ${c.name}${tool.name}${c.reset}`);
     console.log(`  ${c.dim}${tool.description}${c.reset}\n`);
@@ -132,12 +205,12 @@ function printToolDetail(tool: ToolDefinition): void {
     const required = new Set(tool.inputSchema.required ?? []);
 
     if (Object.keys(props).length === 0) {
-        console.log(`  ${c.dim}No parameters. Leave the field list empty.${c.reset}\n`);
+        console.log(`  No parameters. Run it with ${c.name}${exampleFor(tool)}${c.reset}.\n`);
         return;
     }
 
     console.log("  Include every required field. Omit optional fields to use server defaults.");
-    console.log('  Write one name=value per field. Quote spaces: title="My review".');
+    console.log('  Write one name=value per field. Quote spaces, as in title="My review".');
     console.log("  Use true or false for switches.");
     if (tool.name === "save_finding" && props.custom_fields) {
         console.log(`  For configured fields, use custom_fields='{"business_impact":"Delayed review"}'.`);
@@ -148,6 +221,7 @@ function printToolDetail(tool: ToolDefinition): void {
     } else {
         console.log("  Object fields need a client that sends JSON objects.");
     }
+    console.log(`  ${c.label}Example:${c.reset} ${exampleFor(tool)}`);
     console.log();
     console.log(`  ${c.label}Parameters:${c.reset}`);
     for (const [name, schema] of Object.entries(props)) {
@@ -164,7 +238,7 @@ function printToolDetail(tool: ToolDefinition): void {
     console.log();
 }
 
-/** Fetch and print the compact tool list. Shared by the CLI and REPL. */
+/** Fetch and print the grouped tool list. Shared by the CLI and REPL. */
 async function runList(client: McpClient): Promise<void> {
     const { tools } = await client.listTools();
     printToolList(tools);
@@ -175,13 +249,13 @@ async function runDescribe(client: McpClient, toolName: string): Promise<void> {
     const { tools } = await client.listTools();
     const match = tools.find(t => t.name === toolName);
     if (match) printToolDetail(match);
-    else throw new Error(`Unknown tool: ${toolName}. Use list to check the spelling.`);
+    else throw new Error(`Unknown tool: ${toolName}. Run list to see the exact names.`);
 }
 
 /** Coerce args to their schema types, invoke the tool, then print each content
  *  block and the elapsed time. Shared by the CLI and REPL call paths. A result
- *  the server flagged with isError is printed to stderr as a failure, and the
- *  function returns false so the CLI can exit non-zero. */
+ *  the server flagged with isError is printed to stderr as a failure, with the
+ *  fix hint, and the function returns false so the CLI can exit non-zero. */
 export async function runCall(client: McpClient, toolName: string, argTokens: string[]): Promise<boolean> {
     const { tools } = await client.listTools();
     const def       = tools.find(t => t.name === toolName);
@@ -208,20 +282,78 @@ export async function runCall(client: McpClient, toolName: string, argTokens: st
     const elapsed   = ((performance.now() - t0) / 1000).toFixed(1);
 
     if (result.isError) {
+        const text = result.content.map(block => block.text).join("\n");
         console.error(`${c.err}${toolName} failed:${c.reset}`);
-        for (const block of result.content) console.error(block.text);
+        if (text) console.error(text);
+        console.error(`${c.label}How to fix:${c.reset} ${fixHint(text, "call")}`);
         console.error(`${c.dim}(failed after ${elapsed}s)${c.reset}`);
         return false;
     }
     for (const block of result.content) console.log(block.text);
-    console.log(`${c.dim}(completed in ${elapsed}s)${c.reset}`);
+    console.error(`${c.dim}(completed in ${elapsed}s)${c.reset}`);
     return true;
 }
 
+/** Print the one-shot command help (--help). No server connection needed. */
+function printCliHelp(): void {
+    console.log(`${c.label}raven-nest-client${c.reset} v${pkg.version}`);
+    console.log(`\n${c.label}Usage:${c.reset} Run one line in your terminal. Replace TOOL with a name from list.`);
+    console.log(`  bun run index.ts                 Open the interactive prompt. Type help there.`);
+    console.log(`  bun run index.ts list            See what the server offers.`);
+    console.log(`  bun run index.ts describe TOOL   Check required and optional fields.`);
+    console.log(`  bun run index.ts call TOOL       Run it. Add each field as name=value.\n`);
+    console.log(`${c.label}Example:${c.reset} Read saved findings without starting a scan.`);
+    console.log(`  bun run index.ts describe list_findings`);
+    console.log(`  bun run index.ts call list_findings\n`);
+    console.log(`${c.label}Flags:${c.reset}`);
+    console.log(`  --help       Show these instructions without connecting.`);
+    console.log(`  --version    Print the client version and exit.`);
+    console.log(`  --no-color   Turn off colours for this run.\n`);
+    console.log(`A listed tool can be disabled. Metasploit needs a separate service.`);
+    console.log(`Set RAVEN_SERVER to a server path or launch command if needed. See docs/SETUP.md.`);
+    console.log(`Using the compiled client? Replace bun run index.ts with ./raven-nest-client.`);
+}
+
+/** Print the interactive-prompt help (the REPL `help` command). */
+function printReplHelp(): void {
+    console.log(`\n${c.label}Tools${c.reset}  Type one line at a time. Replace words in capitals.`);
+    console.log(`  list                       Show registered tools, grouped, including disabled ones.`);
+    console.log(`  describe TOOL              Check fields first. Try describe list_findings.`);
+    console.log(`  call TOOL                  Add fields as name=value. Quote text with spaces.`);
+    console.log(`  call list_findings         Example with no fields.`);
+    console.log(`  Metasploit needs a separate service. Docker does not include wordlists.\n`);
+    console.log(`${c.label}Engagements${c.reset}  An engagement keeps one project's findings together.`);
+    console.log(`  engagement set NAME        Create or select a project. Try engagement set demo.`);
+    console.log(`  engagement list            Show projects and the active one.`);
+    console.log(`  engagements                Same as engagement list.\n`);
+    console.log(`${c.label}Findings${c.reset}  Copy ID from findings. For example, save a note like this:`);
+    console.log(`  finding save title=Review severity=info description="Check logs" target=demo tool=manual`);
+    console.log(`  findings                   List saved notes and their IDs.`);
+    console.log(`  finding get ID             Read one note.`);
+    console.log(`  finding delete ID          Remove one note. Check the ID first.`);
+    console.log(`  report                     Write a Markdown report for this project.`);
+    console.log(`  report title="My review" format=html`);
+    console.log(`                             Either field is optional. Formats: markdown, html, json, sarif.\n`);
+    console.log(`${c.label}Background work${c.reset}  Keep this session open. Copy ID from scans.`);
+    console.log(`  scan list                  Show jobs and their IDs. The short form is scans.`);
+    console.log(`  scan status ID             Check whether the job finished.`);
+    console.log(`  scan results ID            Read output. For a page, add offset=0 limit=20.`);
+    console.log(`  scan cancel ID             Ask the server to stop a running job.`);
+    console.log(`  scan launch TOOL TARGET    Start a scan. Try scan launch nmap 127.0.0.1.`);
+    console.log(`  recon TARGET               Find services, then identify web servers. Try recon 127.0.0.1.`);
+    console.log(`  web TARGET                 Fingerprint, crawl, then scan a web target. Try web 127.0.0.1.`);
+    console.log(`  smb TARGET                 Enumerate SMB, then read-only checks with user=/pass=. Try smb 127.0.0.1.`);
+    console.log(`  Only scan systems you own or have written permission to test.\n`);
+    console.log(`${c.label}Session${c.reset}`);
+    console.log(`  help                       Show this list. Tab completes commands and tool names.`);
+    console.log(`  quit                       Close the prompt and stop the server.\n`);
+}
+
 /** Main entry point. Handles CLI flags (--version, --help), dispatches
- *  subcommands (list, call, describe), or falls through to the REPL. */
+ *  subcommands (list, describe, call), or falls through to the REPL. */
 async function main() {
-    // Filter out flags so positional args are clean
+    // Keep --no-color out of the positional args; every other flag stays so a
+    // typo like --foo is caught by the validation below instead of ignored.
     const args = process.argv.filter(a => a !== "--no-color");
     const command = args[2];
 
@@ -231,22 +363,7 @@ async function main() {
         return;
     }
     if (process.argv.includes("--help")) {
-        console.log(`${c.label}raven-nest-client${c.reset} v${pkg.version}`);
-        console.log(`\n${c.label}Usage:${c.reset} Run one line in your terminal. Replace TOOL with a name from list.`);
-        console.log(`  bun run index.ts                 Open the interactive prompt. Type help there.`);
-        console.log(`  bun run index.ts list            See what the server offers.`);
-        console.log(`  bun run index.ts describe TOOL   Check required and optional fields.`);
-        console.log(`  bun run index.ts call TOOL       Run it. Add each field as name=value.\n`);
-        console.log(`${c.label}Example:${c.reset} Read saved findings without starting a scan.`);
-        console.log(`  bun run index.ts describe list_findings`);
-        console.log(`  bun run index.ts call list_findings\n`);
-        console.log(`${c.label}Flags:${c.reset}`);
-        console.log(`  --help       Show these instructions without connecting.`);
-        console.log(`  --version    Print the client version and exit.`);
-        console.log(`  --no-color   Turn off colours for this run.\n`);
-        console.log(`A listed tool can be disabled. Metasploit needs a separate service.`);
-        console.log(`Set RAVEN_SERVER to a server path or launch command if needed.`);
-        console.log(`Using the compiled client? Replace bun run index.ts with ./raven-nest-client.`);
+        printCliHelp();
         return;
     }
 
@@ -257,9 +374,7 @@ async function main() {
     }
 
     // Set up a client with progress callback for long-running tools
-    const client = new McpClient(SERVER_BIN, (msg) => {
-        console.error(`${c.dim}[progress] ${msg}${c.reset}`);
-    }, undefined, terminalConfirm());
+    const client = makeClient(terminalConfirm());
     const toolName = args[3];
 
     // Reject malformed commands before starting a server.
@@ -278,7 +393,15 @@ async function main() {
     }
 
     try {
-        await connect(client);
+        // Connect in its own try so a server problem gets a connect-phase hint,
+        // while a tool problem below gets a call-phase hint.
+        try {
+            await connect(client);
+        } catch (err) {
+            printFailure("Could not connect:", (err as Error).message, "connect");
+            process.exitCode = 1;
+            return;
+        }
 
         switch (command) {
             case "list":
@@ -292,7 +415,7 @@ async function main() {
                 break;
         }
     } catch (err) {
-        console.error(`${c.err}Error:${c.reset}`, (err as Error).message);
+        printFailure("Error:", (err as Error).message, "call");
         process.exitCode = 1;
     } finally {
         // Always disconnect to kill the server process cleanly
@@ -300,9 +423,18 @@ async function main() {
     }
 }
 
-/** Wraps readline.question in a Promise for async/await usage. */
+/** Wraps readline.question in a Promise. Resolves with the typed line, or with
+ *  "" when the input stream closes (piped EOF or Ctrl-D), so a pending prompt
+ *  never hangs forever. The REPL reads a closed stream as "stop". */
 function ask(rl: ReturnType<typeof createInterface>, prompt: string): Promise<string> {
-    return new Promise(resolve => rl.question(prompt, resolve));
+    return new Promise(resolve => {
+        const onClose = () => resolve("");
+        rl.once("close", onClose);
+        rl.question(prompt, answer => {
+            rl.removeListener("close", onClose);
+            resolve(answer);
+        });
+    });
 }
 
 /** Builds the yes-or-no prompt the server's approval questions go through,
@@ -326,15 +458,13 @@ function terminalConfirm(shared?: () => ReturnType<typeof createInterface> | nul
 }
 
 /** Interactive REPL with tab completion for commands and tool names.
- *  Supports all CLI commands plus scan/finding management shortcuts. */
+ *  Supports all CLI commands plus scan/finding/engagement/workflow shortcuts. */
 async function repl() {
     // Declared outside try so finally can close it even on setup exceptions
     let rl: ReturnType<typeof createInterface> | null = null;
 
     // Set up client with progress callback
-    const client = new McpClient(SERVER_BIN, (msg) => {
-        console.error(`${c.dim}[progress] ${msg}${c.reset}`);
-    }, undefined, terminalConfirm(() => rl));
+    const client = makeClient(terminalConfirm(() => rl));
     const helpers = new RavenHelpers(client);
 
     try {
@@ -376,10 +506,15 @@ async function repl() {
             },
         });
 
+        // Exit cleanly when stdin closes (piped EOF or Ctrl-D) instead of
+        // waiting forever on the next prompt.
+        let stdinClosed = false;
+        rl.on("close", () => { stdinClosed = true; });
+
         // Main REPL loop - reads a line, dispatches, repeats
-        while (true) {
+        while (!stdinClosed) {
             const line = await ask(rl, `${c.prompt}raven${active ? ` (${active})` : ""}>${c.reset} `);
-            if (line === "quit") break;
+            if (stdinClosed || line === "quit") break;
             if (!line.trim()) continue;
 
             // Quote-aware split so multi-word values survive intact
@@ -459,37 +594,7 @@ async function repl() {
                     }
 
                     case "help":
-                        console.log(`\n${c.label}Tools${c.reset}  Type one line at a time. Replace words in capitals.`);
-                        console.log(`  list                       Show registered tools, including disabled ones.`);
-                        console.log(`  describe TOOL              Check fields first. Try describe list_findings.`);
-                        console.log(`  call TOOL                  Add fields as name=value. Quote text with spaces.`);
-                        console.log(`  call list_findings         Example with no fields.`);
-                        console.log(`  Metasploit needs a separate service. Docker does not include wordlists.\n`);
-                        console.log(`${c.label}Engagements${c.reset}  An engagement keeps one project's findings together.`);
-                        console.log(`  engagement set NAME        Create or select a project. Try engagement set demo.`);
-                        console.log(`  engagement list            Show projects and the active one.`);
-                        console.log(`  engagements                Same as engagement list.\n`);
-                        console.log(`${c.label}Findings${c.reset}  Copy ID from findings. For example, save a note like this:`);
-                        console.log(`  finding save title=Review severity=info description="Check logs" target=demo tool=manual`);
-                        console.log(`  findings                   List saved notes and their IDs.`);
-                        console.log(`  finding get ID             Read one note.`);
-                        console.log(`  finding delete ID          Remove one note. Check the ID first.`);
-                        console.log(`  report                     Write a Markdown report for this project.`);
-                        console.log(`  report title="My review" format=html`);
-                        console.log(`                             Either field is optional. Formats: markdown, html, json, sarif.\n`);
-                        console.log(`${c.label}Background work${c.reset}  Keep this session open. Copy ID from scans.`);
-                        console.log(`  scan list                  Show jobs and their IDs. The short form is scans.`);
-                        console.log(`  scan status ID             Check whether the job finished.`);
-                        console.log(`  scan results ID            Read output. For a page, add offset=0 limit=20.`);
-                        console.log(`  scan cancel ID             Ask the server to stop a running job.`);
-                        console.log(`  scan launch TOOL TARGET    Start a scan. Try scan launch nmap 127.0.0.1.`);
-                        console.log(`  recon TARGET               Find services, then identify web servers. Try recon 127.0.0.1.`);
-                        console.log(`  web TARGET                 Fingerprint, crawl, then scan a web target. Try web 127.0.0.1.`);
-                        console.log(`  smb TARGET                 Enumerate SMB, then read-only checks with user=/pass=. Try smb 127.0.0.1.`);
-                        console.log(`  Only scan systems you own or have written permission to test.\n`);
-                        console.log(`${c.label}Session${c.reset}`);
-                        console.log(`  help                       Show this list. Tab completes commands and tool names.`);
-                        console.log(`  quit                       Close the prompt and stop the server.\n`);
+                        printReplHelp();
                         break;
 
                     default:
@@ -497,11 +602,11 @@ async function repl() {
                         break;
                 }
             } catch (err) {
-                console.error(`${c.err}Error:${c.reset}`, (err as Error).message);
+                printFailure("Error:", (err as Error).message, "call");
             }
         }
     } catch (err) {
-        console.error(`${c.err}Error:${c.reset}`, (err as Error).message);
+        printFailure("Could not connect:", (err as Error).message, "connect");
         process.exitCode = 1;
     } finally {
         // Close readline in finally so exceptions between creation and the
@@ -511,13 +616,14 @@ async function repl() {
     }
 }
 
-/** Connect to the MCP server and print connection info.
- *  Used by both one-shot commands and the interactive REPL. */
+/** Connect to the MCP server and print connection info to stderr, so a piped
+ *  `call TOOL > out` captures only the tool's output. Used by both one-shot
+ *  commands and the interactive REPL. */
 async function connect(client: McpClient): Promise<void> {
-    console.log(`${c.dim}Connecting to raven-nest-mcp...${c.reset}`);
+    console.error(`${c.dim}Connecting to raven-nest-mcp...${c.reset}`);
     const info = await client.connect();
-    console.log(`${c.ok}Connected:${c.reset} ${info.serverInfo.name} v${info.serverInfo.version}`);
-    console.log(`${c.dim}Protocol: ${info.protocolVersion}${c.reset}\n`);
+    console.error(`${c.ok}Connected:${c.reset} ${info.serverInfo.name} v${info.serverInfo.version}`);
+    console.error(`${c.dim}Protocol: ${info.protocolVersion}${c.reset}\n`);
 }
 
 // Only auto-run the CLI when executed directly (bun run index.ts). Guarding on
